@@ -1,0 +1,38 @@
+// Eén partij: de reeks posities en zetten. Kent de regels via engine.js, niet het scherm.
+import { START_FEN, applyMove, gameStatus, legalMoves, moveId, parseFen, toSan } from './engine.js';
+
+export class Game {
+  constructor(moveIds = []) {
+    this.positions = [parseFen(START_FEN)];
+    this.moves = [];
+    for (const id of moveIds) if (!this.play(id)) break;
+  }
+
+  get position() { return this.positions.at(-1); }
+  get status() { return gameStatus(this.positions); }
+  get lastMove() { return this.moves.at(-1) ?? null; }
+
+  movesFrom(square) {
+    return this.status.over ? [] : legalMoves(this.position).filter((m) => m.from === square);
+  }
+
+  // id zoals 'e2e4' of 'e7e8q'. Geeft false terug als de zet niet mag.
+  play(id) {
+    if (this.status.over) return false;
+    const move = legalMoves(this.position).find((m) => moveId(m) === id);
+    if (!move) return false;
+    const captured = move.enPassant
+      ? (this.position.turn === 'w' ? 'p' : 'P')
+      : this.position.board[move.to];
+    this.moves.push({ ...move, id, captured, san: toSan(this.position, move) });
+    this.positions.push(applyMove(this.position, move));
+    return true;
+  }
+
+  undo() {
+    if (!this.moves.length) return false;
+    this.moves.pop();
+    this.positions.pop();
+    return true;
+  }
+}
