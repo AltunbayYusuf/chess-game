@@ -1,5 +1,6 @@
 // Medailles volgen uit wat je al gedaan hebt, dus er hoeft niets extra's bewaard te worden.
 import { resultFor } from './history.js';
+import { LESSONS } from './lessons.js';
 import { longestStreak } from './progress.js';
 
 const wins = ({ games }) => games.filter((r) => r.bot && resultFor(r) === 'win');
@@ -20,6 +21,7 @@ export const MEDALS = [
   { name: 'Puzzelkenner', goal: 'Haal puzzellevel 50', test: level(50) },
   { name: 'Puzzelmeester', goal: 'Haal puzzellevel 100', test: level(100) },
   { name: 'Een week lang', goal: 'Los 7 dagen op rij de dagpuzzel op', test: ({ days }) => longestStreak(days) >= 7 },
+  { name: 'Geslaagd', goal: 'Haal alle lessen voor beginners', test: ({ practice }) => practice.lessons.length >= LESSONS.length },
   { name: 'Racer', goal: 'Los 15 puzzels op in één race', test: ({ practice }) => practice.race >= 15 },
   { name: 'Geleerd van fouten', goal: 'Verbeter 10 van je eigen fouten', test: ({ mistakes }) => mistakes.items.filter((m) => m.done).length >= 10 },
   { name: 'Openingskenner', goal: 'Leer 5 openingen uit je hoofd', test: ({ practice }) => practice.openings.length >= 5 },

@@ -10,14 +10,16 @@ import { Game } from './game.js';
 import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-view.js';
 import { loadGames, saveGame, saveGames, syncGames } from './history.js';
 import { getOwner, loadLocal, saveLocal, settled } from './account.js';
-import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook } from './look.js';
+import { setUpApp } from './install.js';
+import { LESSONS, goodMoves } from './lessons.js';
+import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook, shapesHtml, showsHtml } from './look.js';
 import { animateKings, fallSide, startMateShow, stopMateShow } from './mate-show.js';
 import { earnedMedals } from './medals.js';
 import { mergeMistakes, mistakesFrom, recordKey, yourSide } from './mistakes.js';
 import { OPENINGS } from './openings.js';
 import { readPgn, writePgn } from './pgn.js';
-import { endgamesHtml, openingsHtml } from './practice-view.js';
-import { chartPoints, medalsHtml, ratingHtml } from './profile-view.js';
+import { endgamesHtml, lessonsHtml, openingsHtml } from './practice-view.js';
+import { chartPoints, medalsHtml, ratingHtml, weekHtml } from './profile-view.js';
 import { pieceSvg } from './pieces.js';
 import { dayName, dayNumber, loadAccountDays, loadAccountReached, loadDays, loadReached, mergeDays, mergePractice, mistakesStore, practiceStore, saveDays, saveReached, streak } from './progress.js';
 import { PUZZLES, THEMES } from './puzzles.js';
@@ -26,9 +28,10 @@ import { ratingHistory } from './rating.js';
 import { roomClock, validCode } from './room.js';
 import { LABELS, accuracy, judge, winChance } from './review.js';
 import { paintSky } from './sky.js';
-import { loadSounds, playSound, soundFor } from './sound.js';
+import { buzz, loadSounds, playSound, soundFor } from './sound.js';
 import { Thinker } from './thinker.js';
 import { VARIANTS, startFen } from './variants.js';
+import { weekReport } from './week.js';
 
 const STORAGE_KEY = 'chess-game';
 const NAMES = { p: 'pion', n: 'paard', b: 'loper', r: 'toren', q: 'dame', k: 'koning' };
@@ -43,7 +46,8 @@ const MODES = [
   { minutes: 0, piece: 'k' },
 ];
 const INCREMENTS = [0, 1, 2, 3, 5, 10]; // seconden erbij na elke eigen zet
-const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0, character: 'sam', variant: 'standard' };
+const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0, character: 'sam', variant: 'standard', coach: 'off' };
+const COACH_TIME = 180; // rekentijd per stelling voor de coach
 const OLD_LEVELS = { easy: 3, medium: 6, hard: 10 }; // van toen er drie niveaus waren
 const BOT_PAUSE = 450; // de bot zet nooit sneller dan dit, dat speelt prettiger
 const LOW_TIME = 20_000;
@@ -100,8 +104,10 @@ let games = loadGames();
 let practice = practiceStore.load();
 let mistakes = mistakesStore.load();
 let look = loadLook();
+applyLook(look);
 let days = loadDays(); // dagen waarop je de dagpuzzel oploste
 let reached = loadReached(PUZZLES.length);
+let coach = null; // { before, trying }: de waardering van de stelling en de zet die de coach bekijkt
 let pending = null; // zet die nog op een promotiekeuze wacht
 let press = null; // ingedrukte muisknop of vinger, met het opgetilde stuk
 
@@ -134,7 +140,7 @@ function load() {
       fen: data?.fen ?? START_FEN,
       variant: VARIANTS[data?.variant] ? data.variant : 'standard',
       undone: Boolean(data?.undone),
-      setup: { ...setup, level: level(setup.level), character: CHARACTERS[setup.character] ? setup.character : 'sam' },
+      setup: { ...setup, coach: setup.coach === 'on' ? 'on' : 'off', level: level(setup.level), character: CHARACTERS[setup.character] ? setup.character : 'sam' },
     };
   } catch {
     return { id: newId(), moves: [], flipped: false, muted: false, minutes: 0, remaining: null, increment: 0, ending: null, bot: null, fen: START_FEN, variant: 'standard', undone: false, setup: SETUP };
@@ -171,7 +177,7 @@ function save() {
 // Een stuk dat je nu mag oppakken: van wie aan zet is. Denkt de bot na, dan mag je met je
 // eigen stukken alvast een zet klaarzetten.
 function isOwn(sq) {
-  if (review || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
+  if (review || coach?.trying || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === (yourColor() ?? game.position.turn);
 }
@@ -195,9 +201,11 @@ const playerName = (side) => {
 };
 
 // Wat er op het bord staat: de laatste stelling, of bij het nakijken de zet die je bekijkt.
-const shown = () => (review
-  ? { position: game.positions[review.index], lastMove: game.moves[review.index - 1] ?? null, status: game.status }
-  : game);
+function shown() {
+  if (review) return { position: game.positions[review.index], lastMove: game.moves[review.index - 1] ?? null, status: game.status };
+  if (coach?.trying) return { position: applyMove(game.position, coach.trying), lastMove: coach.trying, status: game.status };
+  return game;
+}
 
 function render() {
   const { position, lastMove, status } = shown();
@@ -318,6 +326,7 @@ function renderStatus(status, turn) {
   if (drill && !status.over) detail = `${drill.goal === 'win' ? 'Win dit eindspel.' : 'Houd dit remise.'} ${drill.tip}`;
   if (online && !online.state.here[opponent(online.you)]) detail = `${rivalName()} is even weg.`;
   if (online && drawOffered()) detail = `${rivalName()} stelt remise voor.`;
+  if (coach?.trying) [title, detail] = ['Even kijken', 'De coach bekijkt je zet.'];
   if (notice) detail = notice;
   if (online && !online.state.full) [title, detail] = ['Wacht op je vriend', 'Stuur deze link. Zodra je vriend hem opent, begint de partij.'];
   if (status.over) {
@@ -351,7 +360,7 @@ function renderPlayers() {
     const score = review?.done ? accuracy(lossesOf(side)) : null;
     $(place).innerHTML = `<strong>${playerName(side)}</strong>`
       + (score === null ? '' : `<em>${score}% nauwkeurig</em>`)
-      + `<span class="captured" aria-label="Geslagen stukken">${taken.filter((p) => colorOf(p) !== side).map(pieceSvg).join('')}</span>`
+      + `<span class="captured" aria-label="Geslagen stukken">${taken.filter((p) => colorOf(p) !== side).map((piece) => pieceSvg(piece)).join('')}</span>`
       + (clock ? `<time data-side="${side}"></time>` : race && place === 'bottom' ? '<time id="race-time"></time>' : '');
   }
   renderClocks();
@@ -437,13 +446,17 @@ setInterval(() => {
   }
 }, 100);
 
-function play(id) {
+function play(id, sure = false) {
   if (puzzle) {
     playPuzzle(id);
     return;
   }
   if (checkTime()) return;
   if (online && rivalTurn()) return;
+  if (bot?.coach && !drill && !botTurn() && !sure) {
+    askCoach(id);
+    return;
+  }
   if (!game.play(id)) return;
   if (online) {
     selected = null; // het bord kan meteen opnieuw getekend worden
@@ -452,9 +465,51 @@ function play(id) {
   afterMove();
 }
 
+function soundMove() {
+  const kind = soundFor(game.lastMove, game.status);
+  if (!muted) playSound(kind);
+  if (look.buzz) buzz(kind);
+}
+
+// De coach vergelijkt je zet met de beste. Kost hij veel, dan vraagt hij of je het zeker weet.
+const coachThinker = new Thinker();
+function prepareCoach() {
+  coach = null;
+  coachThinker.cancel();
+  if (!bot?.coach || drill || puzzle || review || botTurn() || game.status.over || $('game').hidden) return;
+  coach = { before: coachThinker.ask({ kind: 'analyse', ...position(), time: COACH_TIME }), trying: null };
+}
+
+async function askCoach(id) {
+  if (!coach) prepareCoach();
+  const current = coach;
+  const move = legalMoves(game.position).find((m) => moveId(m) === id);
+  if (!current || !move) return;
+  current.trying = move;
+  selected = null;
+  render();
+  // Is de stelling zelf nog niet klaar, dan wacht de coach daar eerst op.
+  const before = await current.before;
+  if (coach !== current) return;
+  const after = await coachThinker.ask({ kind: 'analyse', fen: game.fen, moves: [...position().moves, id], time: COACH_TIME });
+  if (coach !== current) return;
+  const verdict = judge(id, before, after);
+  if (verdict.label !== 'blunder') {
+    coach = null;
+    play(id, true);
+    return;
+  }
+  const answer = after.best && legalMoves(applyMove(game.position, move)).find((m) => moveId(m) === after.best);
+  const reply = answer ? ` Je tegenstander kan dan ${toSan(applyMove(game.position, move), answer)} spelen.` : '';
+  confirmStep('Weet je het zeker?', 'Ja, toch spelen', () => {
+    coach = null;
+    play(id, true);
+  }, `${toSan(game.position, move)} is een grote fout.${reply}`, 'Nee, andere zet');
+}
+
 // Na elke zet in een partij, van jou, de bot of je vriend.
 function afterMove() {
-  if (!muted) playSound(soundFor(game.lastMove, game.status));
+  soundMove();
   clock?.press(Date.now());
   runClock();
   notice = '';
@@ -464,7 +519,7 @@ function afterMove() {
   if (press?.lifted && press.from === selected) press.targets = targetsFrom(selected);
   else if (press?.lifted) dropPiece();
   if (game.status.over) {
-    if (game.status.reason === 'checkmate') startMateShow();
+    if (game.status.reason === 'checkmate') startMateShow(look.show);
     premove = null;
     question.close();
     recordGame();
@@ -472,6 +527,7 @@ function afterMove() {
   save();
   render();
   askBot();
+  prepareCoach();
 }
 
 // Speelt de zet als die mag. Bij een promotie volgt eerst de keuze van het stuk.
@@ -702,6 +758,7 @@ $('undo').addEventListener('click', () => {
   save();
   render();
   askBot();
+  prepareCoach();
 });
 $('flip').addEventListener('click', () => { flipped = !flipped; save(); render(); });
 
@@ -735,14 +792,14 @@ function confirmed(button, label) {
 function startGame(chosen, extra, rival, kind) {
   cancelBot();
   leaveOnline();
+  bot = rival;
   game = new Game([], null, startFen(kind));
   variant = kind;
-  undone = false;
+  undone = Boolean(bot?.coach); // met hulp van de coach telt de partij niet voor je rating
   ratingNote = '';
   gameId = newId();
   minutes = chosen;
   increment = minutes ? extra : 0;
-  bot = rival;
   notice = '';
   drawAsked = -1;
   clock = minutes ? new Clock(minutes, null, increment * 1000) : null;
@@ -768,17 +825,26 @@ $('to-menu').addEventListener('click', () => show(backView()));
 
 // Vraagt om een ja of nee. De bot en de klok lopen intussen gewoon door.
 let onYes = null;
-function confirmStep(title, yes, action) {
+function confirmStep(title, yes, action, text = '', no = 'Nee, doorspelen') {
   $('question-title').textContent = title;
+  $('question-text').textContent = text;
+  $('no').textContent = no;
   $('yes').textContent = yes;
   onYes = action;
   question.showModal();
 }
 $('yes').addEventListener('click', () => {
+  const action = onYes;
+  if (!checkTime() && !game.status.over) action();
   question.close();
-  if (!checkTime() && !game.status.over) onYes();
 });
 $('no').addEventListener('click', () => question.close());
+// Ook met Escape gaat een zet waar de coach voor waarschuwde terug.
+question.addEventListener('close', () => {
+  if (!coach?.trying) return;
+  coach.trying = null;
+  render();
+});
 
 $('resign').addEventListener('click', () => {
   const loser = yourColor() ?? game.position.turn;
@@ -820,9 +886,12 @@ $('draw').addEventListener('click', async () => {
 });
 
 // Het menu is een stukje schaakbord: elke speeltijd is een veld met een eigen stuk.
-$('modes').innerHTML = MODES.map((m) => `<button type="button" id="mode-${m.minutes}" data-minutes="${m.minutes}">
+const drawModes = () => {
+  $('modes').innerHTML = MODES.map((m) => `<button type="button" id="mode-${m.minutes}" data-minutes="${m.minutes}">
   ${pieceSvg(m.piece.toUpperCase())}<strong></strong><small></small>
 </button>`).join('');
+};
+drawModes();
 
 // Hoe een speeltijd heet, gerekend over een partij van veertig zetten.
 function modeName(chosen, extra) {
@@ -836,14 +905,17 @@ const form = $('setup');
 const choices = (name, values, text) => values.map((value) =>
   `<label><input type="radio" name="${name}" value="${value}"><span>${text(value)}</span></label>`).join('');
 $('levels').innerHTML = choices('level', Object.keys(LEVELS), (level) => level);
-$('characters').innerHTML = choices('character', Object.keys(CHARACTERS), (id) => `${pieceSvg(CHARACTERS[id].piece)}${CHARACTERS[id].name}`);
+const drawCharacters = () => {
+  $('characters').innerHTML = choices('character', Object.keys(CHARACTERS), (id) => `${pieceSvg(CHARACTERS[id].piece)}${CHARACTERS[id].name}`);
+};
+drawCharacters();
 $('variants').innerHTML = choices('variant', Object.keys(VARIANTS), (id) => VARIANTS[id].name);
 $('increments').innerHTML = choices('increment', INCREMENTS, (extra) => (extra ? `${extra} s` : 'Geen'));
 
 function chosenBot() {
   if (setup.opponent !== 'bot') return null;
   const mine = setup.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : setup.color;
-  return { color: mine === 'w' ? 'b' : 'w', level: setup.level, character: setup.character };
+  return { color: mine === 'w' ? 'b' : 'w', level: setup.level, character: setup.character, ...(setup.coach === 'on' ? { coach: true } : {}) };
 }
 
 function renderSetup() {
@@ -1112,15 +1184,15 @@ function commitPuzzleMove(id) {
   game.play(id);
   selected = null;
   puzzle.marked = [];
-  if (game.status.reason === 'checkmate' && !race) startMateShow();
-  if (!muted) playSound(soundFor(game.lastMove, game.status));
+  if (game.status.reason === 'checkmate' && !race) startMateShow(look.show);
+  soundMove();
   render();
 }
 
 function playPuzzle(id) {
   const move = legalMoves(game.position).find((m) => moveId(m) === id);
-  const mates = puzzle.kind !== 'opening' && gameStatus([applyMove(game.position, move)]).reason === 'checkmate';
-  if (id !== puzzle.line[game.moves.length] && !mates) {
+  const mates = !['opening', 'lesson'].includes(puzzle.kind) && gameStatus([applyMove(game.position, move)]).reason === 'checkmate';
+  if (!(puzzle.accept?.includes(id) ?? id === puzzle.line[game.moves.length]) && !mates) {
     if (puzzle.kind === 'mistake') judgeAnswer(move);
     else rejectMove(move);
     return;
@@ -1145,7 +1217,8 @@ function rejectMove(move) {
     missRace();
     return;
   }
-  puzzle.message = puzzle.kind === 'opening' ? 'Die zet hoort niet bij deze opening. Klik op Hint als je hem niet meer weet.' : 'Dat is niet de beste zet. Probeer het nog eens.';
+  if (puzzle.kind === 'lesson') puzzle.message = `Dat is niet de bedoeling. ${puzzle.goal}`;
+  else puzzle.message = puzzle.kind === 'opening' ? 'Die zet hoort niet bij deze opening. Klik op Hint als je hem niet meer weet.' : 'Dat is niet de beste zet. Probeer het nog eens.';
   render();
   slideHome(move);
 }
@@ -1197,6 +1270,10 @@ function solvePuzzle() {
         puzzle.message = `Je kent nu het begin van deze opening. ${puzzle.opening.idea}`;
       }
     },
+    lesson() {
+      puzzle.message = nextStep() ? 'Goed zo!' : 'Dat was de laatste opdracht van deze les.';
+      if (!nextStep()) savePractice({ lessons: [puzzle.lesson.id] });
+    },
     race() {
       race.score++;
       const current = puzzle;
@@ -1212,6 +1289,7 @@ function nextStep() {
   if (puzzle.kind === 'level' && puzzle.level < PUZZLES.length - 1) return { text: 'Volgende level', go: () => openPuzzle(puzzle.level + 1) };
   if (puzzle.kind === 'opening' && puzzle.help) return { text: 'Nu zonder hulp', go: () => openOpening(puzzle.opening, false) };
   if (puzzle.kind === 'mistake' && openMistakes().length) return { text: 'Volgende fout', go: () => openMistake() };
+  if (puzzle.kind === 'lesson' && puzzle.step < puzzle.lesson.steps.length - 1) return { text: 'Volgende opdracht', go: () => openLesson(puzzle.lesson, puzzle.step + 1) };
   if (race?.over) return { text: 'Nog een race', go: startRace };
   return null;
 }
@@ -1244,6 +1322,15 @@ function openOpening(opening, help) {
   startPuzzle(['', START_FEN, opening.line, null, null], {
     kind: 'opening', opening, help, side: opening.side, title: opening.name, solved: help ? 'Goed bekeken!' : 'Geleerd!',
     goal: help ? `${opening.idea} Volg de groene pijl.` : 'Speel de opening uit je hoofd.',
+  });
+}
+
+function openLesson(lesson, index = 0) {
+  const { fen, text } = lesson.steps[index];
+  const accept = goodMoves(lesson.steps[index]);
+  startPuzzle(['', fen, accept[0], null, null], {
+    kind: 'lesson', lesson, step: index, accept, side: 'w', goal: text, solved: 'Goed!',
+    title: lesson.steps.length > 1 ? `${lesson.name}, ${index + 1} van ${lesson.steps.length}` : lesson.name,
   });
 }
 
@@ -1343,6 +1430,7 @@ function renderMistakes() {
 
 function renderPractice() {
   $('race-text').textContent = practice.race ? `Je record is ${practice.race} puzzels.` : 'Je hebt nog geen record.';
+  $('lessons').innerHTML = lessonsHtml(practice);
   $('openings').innerHTML = openingsHtml(practice);
   $('endgames').innerHTML = endgamesHtml(practice);
   renderMistakes();
@@ -1352,7 +1440,8 @@ $('practice-back').addEventListener('click', () => show('menu'));
 $('start-race').addEventListener('click', startRace);
 $('start-mistakes').addEventListener('click', () => { reviewThinker.cancel(); scanning = null; openMistake(); });
 $('practice').addEventListener('click', (event) => {
-  const { opening, endgame } = event.target.closest('button')?.dataset ?? {};
+  const { lesson, opening, endgame } = event.target.closest('button')?.dataset ?? {};
+  if (lesson) openLesson(LESSONS[lesson]);
   if (opening) openOpening(OPENINGS[opening], true);
   if (endgame) openEndgame(ENDGAMES[endgame]);
 });
@@ -1385,6 +1474,7 @@ function celebrate() {
 function renderProfile() {
   medals = earnedMedals(medalState());
   $('rating').innerHTML = ratingHtml(ratingHistory(games));
+  $('week').innerHTML = weekHtml(weekReport({ games, days, mistakes }, Date.now()));
   $('stats').innerHTML = statsHtml(games);
   $('medals').innerHTML = medalsHtml(medals);
   $('medals-title').textContent = `Medailles: ${medals.length} van ${$('medals').children.length}`;
@@ -1416,16 +1506,32 @@ $('rating').addEventListener('pointerleave', () => {
   if ($('chart')) $('rating').innerHTML = ratingHtml(ratingHistory(games));
 });
 
+setUpApp($('install'), $('install-help'));
+
 // Uiterlijk
-applyLook(look);
 $('to-look').addEventListener('click', () => {
   $('boards').innerHTML = boardsHtml(look);
   $('piece-sets').innerHTML = piecesHtml(look);
+  $('shapes').innerHTML = shapesHtml(look);
+  $('shows').innerHTML = showsHtml(look, medals.length);
+  $('buzz').checked = look.buzz;
   $('look').showModal();
 });
 $('look').addEventListener('change', (event) => {
-  look = { ...look, [event.target.name]: event.target.value };
+  const { name, type, checked, value } = event.target;
+  look = { ...look, [name]: type === 'checkbox' ? checked : value };
   saveLook(look);
+  if (name === 'show') startMateShow(look.show); // meteen laten zien
+  if (name === 'buzz' && look.buzz) buzz('move');
+  if (name === 'shape') {
+    drawModes();
+    drawCharacters();
+    renderSetup();
+    renderLevels();
+    renderPractice();
+    $('boards').innerHTML = boardsHtml(look);
+    $('piece-sets').innerHTML = piecesHtml(look);
+  }
 });
 
 // Partijen inlezen en meenemen
@@ -1840,8 +1946,11 @@ function show(view) {
     render();
     $('status').focus({ preventScroll: true });
     askBot();
+    prepareCoach();
   } else {
     cancelBot();
+    coach = null;
+    coachThinker.cancel();
     dropPiece();
     question.close();
     closeSide();

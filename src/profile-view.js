@@ -47,3 +47,15 @@ export const medalsHtml = (earned) => MEDALS.map(({ name, goal }) => {
   const done = earned.includes(name);
   return `<li class="${done ? 'done' : ''}"><strong>${name}</strong><small>${goal}</small>${done ? '<em>Verdiend</em>' : ''}</li>`;
 }).join('');
+
+export function weekHtml({ played, win, draw, loss, change, solved, mistakes, fixed, piece, phase }) {
+  if (!played && !solved) return '<p>Deze week heb je nog niet gespeeld. Speel een partij, dan zie je hier hoe het gaat.</p>';
+  const lines = [];
+  if (played) lines.push(`Je speelde <b>${played} ${played === 1 ? 'partij' : 'partijen'}</b>: ${win} gewonnen, ${draw} remise en ${loss} verloren.`);
+  if (change) lines.push(`Je rating ging <b>${Math.abs(change)} punten ${change > 0 ? 'omhoog' : 'omlaag'}</b>.`);
+  lines.push(solved === 7 ? 'Je loste <b>elke dag</b> de dagpuzzel op.' : `Je loste <b>${solved} van de 7</b> dagpuzzels op.`);
+  if (mistakes) lines.push(`De bot vond <b>${mistakes} ${mistakes === 1 ? 'fout' : 'fouten'}</b> in je partijen. Je verbeterde er ${fixed}.`);
+  if (piece || phase) lines.push(`Je maakt de meeste fouten ${[phase, piece && `met ${piece}`].filter(Boolean).join(' en ')}.`);
+  else if (played && !mistakes) lines.push('Open Oefenen, dan zoekt de bot de fouten in je partijen.');
+  return `<ul>${lines.map((line) => `<li>${line}</li>`).join('')}</ul>`;
+}

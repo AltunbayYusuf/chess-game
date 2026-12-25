@@ -66,3 +66,9 @@ export async function playSound(kind) {
     }
   } catch { /* geen geluid beschikbaar: het spel gaat gewoon door */ }
 }
+
+// Trillen op een gsm die dat kan (Android; een iPhone laat dit niet toe).
+const BUZZES = { move: 12, castle: [12, 60, 12], capture: [18, 40, 12], check: [30, 50, 30], captureCheck: [18, 40, 40], end: 60 };
+export function buzz(kind) {
+  navigator.vibrate?.(BUZZES[kind]);
+}

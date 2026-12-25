@@ -75,12 +75,13 @@ export function longestStreak(days) {
   return best;
 }
 
-// Geleerde openingen, gehaalde eindspelen en je record in de puzzelrace.
+// Geleerde openingen, gehaalde lessen en eindspelen en je record in de puzzelrace.
 const PRACTICE_KEY = 'chess-practice';
 const names = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === 'string') : []);
 export const mergePractice = (a, b) => ({
   openings: [...new Set([...names(a?.openings), ...names(b?.openings)])],
   endgames: [...new Set([...names(a?.endgames), ...names(b?.endgames)])],
+  lessons: [...new Set([...names(a?.lessons), ...names(b?.lessons)])],
   race: Math.max(Number(a?.race) || 0, Number(b?.race) || 0),
 });
 const MISTAKES_KEY = 'chess-mistakes';

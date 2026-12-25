@@ -22,8 +22,11 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Chess960 en drie keer schaak
 - Online tegen een vriend via een link, als je een eigen Firebase-project koppelt (zie hieronder)
 - Oefenen: puzzelrace, je eigen fouten, 18 openingen en 10 eindspelen
-- Eigen rating met grafiek, en 17 medailles
-- Vier borden en vier kleuren stukken
+- Lessen voor beginners en een weekoverzicht
+- Een coach die in een partij tegen de bot waarschuwt voor een grote fout
+- Op een gsm te installeren als app, die ook zonder internet werkt en trilt bij een zet
+- Eigen rating met grafiek, en 18 medailles
+- Vier borden, drie vormen en vier kleuren stukken, en winst-animaties die je met medailles verdient
 - Partijen inlezen en meenemen als PGN, bijvoorbeeld van chess.com
 - Elke dag een dagpuzzel, met een teller voor dagen op rij
 - 101 puzzels, van level 0 tot 100 steeds moeilijker, met hints en bewaarde voortgang
@@ -56,6 +59,9 @@ De regels zorgen dat iedereen alleen bij de eigen voortgang kan, dat alleen de t
 | `src/thinker.js` | Stelt vragen aan de bot en breekt ze af |
 | `src/review.js` | Beoordeelt zetten bij het nakijken |
 | `src/history.js` | Bewaart partijen en telt resultaten |
+| `src/lessons.js` | De lessen voor beginners |
+| `src/week.js` | Rekent het weekoverzicht uit |
+| `src/install.js`, `sw.js` | Het spel als app, ook zonder internet |
 | `src/games-view.js` | De lijst met partijen en de statistieken |
 | `src/arrows.js` | Pijlen en cirkels op het bord |
 | `src/account.js` | Opslag in de browser en bij je account |
