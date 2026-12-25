@@ -33,6 +33,9 @@ body[data-view=game]::before { opacity: .88; }
 
 #menu { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; text-align: center; }
 h1 { margin: 0; font: 600 clamp(32px, 4vw, 42px)/1.05 Fraunces, Georgia, serif; outline: none; }
+#menu { position: relative; }
+#to-account { align-self: flex-end; max-width: 100%; margin-bottom: 12px; padding: 0 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 800px) { #to-account { position: absolute; top: 20px; right: 20px; max-width: 280px; } }
 #menu h1 { font-size: clamp(40px, 7vw, 60px); }
 #menu p { margin: 16px 0 14px; font-size: 18px; color: var(--soft); }
 #resume { margin-top: 14px; padding: 0 22px; }
@@ -301,7 +304,7 @@ header p { margin: 8px 0 0; color: var(--soft); }
 nav { display: flex; flex-wrap: wrap; gap: 8px; }
 nav button { flex: 1 1 calc(50% - 4px); padding: 4px 8px; }
 nav #next, nav #review, nav #to-menu { flex-basis: 100%; }
-nav button, #resume, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
+nav button, #resume, #to-account, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
   min-height: 44px;
   border: 0;
   border-radius: 6px;
@@ -310,12 +313,12 @@ nav button, #resume, #extras button, #puzzles-back, #games-back, #practice-back,
   font: 600 16px/1.2 Figtree, system-ui, sans-serif;
   cursor: pointer;
 }
-nav button:hover:not(:disabled) { background: var(--panel-hover); }
+nav button:hover:not(:disabled), #to-account:hover { background: var(--panel-hover); }
 nav button:disabled, .actions button:disabled, .pair button:disabled { opacity: .5; cursor: default; }
-nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close, #join-go, #invite-copy { background: var(--gold); color: var(--night); }
+nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close, #google, #email-login, #join-go, #invite-copy { background: var(--gold); color: var(--night); }
 nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
 nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #practice-back:hover, #profile-back:hover, #start-race:hover, #start-mistakes:hover:not(:disabled), #question #yes:hover, #pgn-read:hover, #pgn-copy:hover, #look .close:hover { background: #ffe58a; }
-nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 dialog { border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }
@@ -338,6 +341,15 @@ dialog button { padding: 0 18px; }
 #pgn-message:empty { display: none; }
 #question { max-width: 420px; }
 dialog button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
+#account { width: min(420px, calc(100% - 24px)); }
+#account p { margin: 0 0 14px; }
+#account p:empty { display: none; }
+#account button { width: 100%; margin-top: 8px; }
+#account button:disabled { opacity: .5; cursor: default; }
+#account #google { margin: 0 0 18px; }
+#account label { display: block; font-weight: 600; }
+#account input { width: 100%; min-height: 44px; margin: 4px 0 12px; padding: 6px 12px; border: 1px solid #7d8fb5; border-radius: 6px; background: #fff; color: var(--night); font: 16px/1.4 Figtree, system-ui, sans-serif; }
+#account #account-message { margin: 14px 0 6px; font-weight: 600; }
 dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 #choices { display: flex; gap: 8px; }
 #choices button { width: 64px; height: 64px; padding: 4px; background: var(--dark); }

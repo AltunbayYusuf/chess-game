@@ -1,23 +1,18 @@
 // Bewaart hoe ver je bent met de puzzels en welke dagpuzzels je hebt opgelost.
-// Altijd in deze browser, en op claude.ai ook bij je account, zodat het op elk apparaat klopt.
-import { getAccount, loadLocal, saveLocal } from './account.js';
+// Altijd in deze browser, en als je bent ingelogd ook bij je account, zodat het op elk apparaat klopt.
+import { getAccount, loadLocal, saveLocal, track } from './account.js';
 import { mergeMistakes } from './mistakes.js';
 
 const LEVELS_KEY = 'chess-puzzles';
 const DAILY_KEY = 'chess-daily';
 
-async function saveAccount(name, data) {
-  const account = await getAccount();
-  await account?.db.doc(`${account.root}/${name}`).set(data).catch(() => {});
-}
+const saveAccount = (name, data) => track(getAccount().then((account) => account?.write(name, data)));
 
 // Geeft null als er geen account is of als het niet te lezen is.
 async function loadAccount(name) {
   try {
     const account = await getAccount();
-    if (!account) return null;
-    const snapshot = await account.db.doc(`${account.root}/${name}`).get();
-    return snapshot.exists ? snapshot.data() : {};
+    return account ? await account.read(name) : null;
   } catch {
     return null;
   }

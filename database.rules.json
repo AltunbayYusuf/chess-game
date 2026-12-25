@@ -2,6 +2,22 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.provider !== 'anonymous'",
+        ".write": "auth != null && auth.uid === $uid && auth.provider !== 'anonymous'",
+        "games": {
+          ".indexOn": "at",
+          "$id": {
+            ".validate": "newData.hasChildren(['at', 'data']) && $id.length <= 60",
+            "at": { ".validate": "newData.isNumber()" },
+            "data": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$name": { ".validate": "$name.matches(/^(puzzles|daily|practice|mistakes)$/) && newData.isString() && newData.val().length <= 500000" }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",

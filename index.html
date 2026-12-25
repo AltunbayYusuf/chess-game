@@ -12,6 +12,7 @@
 <canvas id="sky" aria-hidden="true"></canvas>
 
 <main id="menu">
+  <button type="button" id="to-account" hidden></button>
   <h1>Schaakspel</h1>
   <button type="button" id="resume" hidden></button>
   <div id="start">
@@ -165,6 +166,29 @@
   <p id="pgn-message" role="status"></p>
   <button type="button" id="pgn-read">Inlezen</button>
   <button type="button" id="pgn-copy">Kopieer</button>
+  <button type="button" class="close">Sluiten</button>
+</dialog>
+<dialog id="account" aria-labelledby="account-title">
+  <h2 id="account-title"></h2>
+  <div id="login">
+    <p>Je partijen, puzzels en rating staan dan op elk apparaat waar je inlogt. Wat je in deze browser al hebt gedaan, verhuist mee.</p>
+    <button type="button" id="google">Inloggen met Google</button>
+    <form id="email-form">
+      <label for="email">E-mailadres</label>
+      <input type="email" id="email" autocomplete="username" required>
+      <label for="password">Wachtwoord</label>
+      <input type="password" id="password" autocomplete="current-password" minlength="6" required>
+      <button id="email-login">Inloggen</button>
+      <button type="button" id="email-create">Account maken</button>
+      <button type="button" id="forgot">Wachtwoord vergeten</button>
+    </form>
+  </div>
+  <div id="logged-in">
+    <p>Je voortgang wordt bij je account bewaard. Na het uitloggen staat hij niet meer in deze browser.</p>
+    <button type="button" id="logout">Uitloggen</button>
+    <button type="button" id="remove-account">Account verwijderen</button>
+  </div>
+  <p id="account-message" role="status"></p>
   <button type="button" class="close">Sluiten</button>
 </dialog>
 <div id="toast" role="status" hidden></div>

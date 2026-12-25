@@ -5,11 +5,11 @@ import { Clock, formatTime } from './clock.js';
 import { DAILY_PUZZLES } from './daily-puzzles.js';
 import { ENDGAMES } from './endgames.js';
 import { START_FEN, applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, opponent, premoveTargets, squareIndex, squareName, toFen, toSan } from './engine.js';
-import { firebaseConfig } from './firebase-config.js';
+import { getFire, hasServer } from './firebase.js';
 import { Game } from './game.js';
 import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-view.js';
 import { loadGames, saveGame, saveGames, syncGames } from './history.js';
-import { loadLocal, saveLocal } from './account.js';
+import { getOwner, loadLocal, saveLocal, settled } from './account.js';
 import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook } from './look.js';
 import { animateKings, fallSide, startMateShow, stopMateShow } from './mate-show.js';
 import { earnedMedals } from './medals.js';
@@ -84,6 +84,7 @@ let flipped = saved.flipped;
 let muted = saved.muted;
 let selected = null;
 let toastTimer = null;
+let leaving = false; // de pagina laadt opnieuw na in- of uitloggen
 let premove = null; // { from, to }: de zet die je klaarzet terwijl de bot denkt
 let marks = []; // pijlen en cirkels die je zelf tekent
 let markFrom = null;
@@ -143,6 +144,7 @@ function load() {
 const currentMatch = () => ({ game, gameId, variant, undone, flipped, minutes, increment, clock, bot, online });
 
 function save() {
+  if (leaving) return;
   let match = parked ?? currentMatch();
   // Een online partij staat op de server en niet in deze opslag.
   if (match.online) match = { game: new Game(), gameId: newId(), variant: 'standard', undone: false, flipped, minutes: 0, increment: 0, clock: null, bot: null };
@@ -878,19 +880,20 @@ $('modes').addEventListener('click', (event) => {
 $('resume').addEventListener('click', () => (!online && storedOnline()?.code ? enterRoom(storedOnline().code) : show('game')));
 
 // Online
-const canPlayOnline = Boolean(firebaseConfig) && !window.claude;
-$('online-choice').hidden = !canPlayOnline;
-if (!canPlayOnline && setup.opponent === 'online') setup = { ...setup, opponent: 'bot' };
+$('online-choice').hidden = !hasServer;
+if (!hasServer && setup.opponent === 'online') setup = { ...setup, opponent: 'bot' };
 renderSetup();
 
 function storedOnline() {
-  const stored = canPlayOnline ? loadLocal(ONLINE_KEY) : null;
+  const stored = hasServer ? loadLocal(ONLINE_KEY) : null;
   return stored && { code: validCode(stored.code) ? stored.code : null, name: typeof stored.name === 'string' ? stored.name : '' };
 }
 const yourName = () => $('online-name').value.trim().slice(0, 20) || 'Speler';
 const rememberOnline = (code) => saveLocal(ONLINE_KEY, { code, name: yourName() });
 const forgetOnline = () => rememberOnline(null);
-$('online-name').value = storedOnline()?.name ?? '';
+// Zonder eerder gekozen naam: je voornaam bij Google, maar nooit je e-mailadres.
+const firstName = () => (getOwner()?.name ?? '@').split(' ')[0];
+$('online-name').value = storedOnline()?.name || (firstName().includes('@') ? '' : firstName().slice(0, 20));
 $('online-name').addEventListener('change', () => rememberOnline(online?.room.code ?? storedOnline()?.code ?? null));
 
 function toast(text) {
@@ -1040,7 +1043,7 @@ $('invite-copy').addEventListener('click', async () => {
 // Wie op een uitnodiging klikt, vult alleen een naam in.
 const invited = new URLSearchParams(location.search).get('partij');
 if (invited) history.replaceState(null, '', location.pathname);
-if (validCode(invited) && canPlayOnline) {
+if (validCode(invited) && hasServer) {
   $('join-name').value = storedOnline()?.name ?? '';
   $('join').showModal();
 }
@@ -1657,44 +1660,152 @@ $('levels-map').addEventListener('click', (event) => {
 $('to-puzzles').addEventListener('click', () => show('puzzles'));
 $('puzzles-back').addEventListener('click', () => show('menu'));
 
-loadAccountReached().then((stored) => {
-  if (stored === null) return;
-  const best = Math.min(Math.max(stored, reached), PUZZLES.length);
-  if (best > stored || best > reached) {
-    reached = best;
-    saveReached(reached);
-  }
-  renderLevels();
-  renderExtras();
-});
-loadAccountDays().then((stored) => {
-  if (!stored) return;
-  const merged = mergeDays(stored, days);
-  if (merged.length > stored.length || merged.length > days.length) {
-    days = merged;
-    saveDays(days);
-  }
-  renderExtras();
-});
-syncGames(() => games).then((merged) => {
-  if (!merged) return;
-  games = merged;
-  renderExtras();
-  renderGames();
-  renderProfile();
-});
-for (const [store, current, update] of [
-  [practiceStore, () => practice, (data) => { practice = data; }],
-  [mistakesStore, () => mistakes, (data) => { mistakes = data; }],
-]) {
-  store.sync(current).then((data) => {
-    if (!data) return;
-    update(data);
-    renderPractice();
-    renderExtras();
-    renderProfile();
-  });
+// Voegt samen wat er in deze browser en bij je account staat. Geeft false als er iets niet lukte.
+async function syncAccount() {
+  const steps = [
+    loadAccountReached().then((stored) => {
+      if (stored === null) return false;
+      const best = Math.min(Math.max(stored, reached), PUZZLES.length);
+      if (best > stored || best > reached) {
+        reached = best;
+        saveReached(reached);
+      }
+      return true;
+    }),
+    loadAccountDays().then((stored) => {
+      if (!stored) return false;
+      const merged = mergeDays(stored, days);
+      if (merged.length > stored.length || merged.length > days.length) {
+        days = merged;
+        saveDays(days);
+      }
+      return true;
+    }),
+    syncGames(() => games).then((merged) => {
+      if (merged) games = merged;
+      return Boolean(merged);
+    }),
+    practiceStore.sync(() => practice).then((data) => {
+      if (data) practice = data;
+      return Boolean(data);
+    }),
+    mistakesStore.sync(() => mistakes).then((data) => {
+      if (data) mistakes = data;
+      return Boolean(data);
+    }),
+  ];
+  const redraw = (done) => {
+    if (done) {
+      renderLevels();
+      renderExtras();
+      renderGames();
+      renderPractice();
+      renderProfile();
+    }
+    return done;
+  };
+  return (await Promise.all(steps.map((step) => step.then(redraw)))).every(Boolean);
 }
+syncAccount().then(renderAccount);
+
+// Inloggen
+function renderAccount() {
+  const owner = getOwner();
+  $('to-account').hidden = !hasServer;
+  $('to-account').textContent = owner ? `Ingelogd als ${owner.name}` : 'Inloggen';
+  $('account-title').textContent = owner ? owner.name : 'Inloggen';
+  $('login').hidden = Boolean(owner);
+  $('logged-in').hidden = !owner;
+}
+const accountNote = (text) => { $('account-message').textContent = text; };
+
+$('to-account').addEventListener('click', () => {
+  renderAccount();
+  const playing = Boolean(online && !game.status.over) || Boolean(storedOnline()?.code);
+  accountNote(playing && !getOwner() ? 'Let op: je lopende online partij kun je na het inloggen niet verder spelen.' : '');
+  $('logout').textContent = 'Uitloggen';
+  $('remove-account').textContent = 'Account verwijderen';
+  $('account').showModal();
+  // Alvast laden: het venster van Google mag alleen meteen na een klik open.
+  getFire().catch(() => accountNote('Geen verbinding met de server. Probeer het zo nog eens.'));
+});
+
+// Voert een stap uit met het account. Geeft die true, dan begint het spel opnieuw met de juiste voortgang.
+async function accountStep(step) {
+  const buttons = $('account').querySelectorAll('button:not(.close)');
+  for (const button of buttons) button.disabled = true;
+  accountNote('Even geduld');
+  try {
+    if (await step(await import('./login.js'))) {
+      reload();
+      return;
+    }
+  } catch (error) {
+    accountNote((await import('./login.js')).loginMessage(error));
+  }
+  for (const button of buttons) button.disabled = false;
+}
+
+// De voortgang is al bewaard; leaving voorkomt dat die van de vorige speler terugkomt.
+function reload() {
+  leaving = true;
+  location.reload();
+}
+// Ook in andere tabbladen als je daar in- of uitlogt.
+addEventListener('storage', (event) => { if (event.key === 'chess-owner') reload(); });
+
+const credentials = () => [$('email').value.trim(), $('password').value];
+$('google').addEventListener('click', () => accountStep(async ({ loginWithGoogle }) => {
+  await loginWithGoogle();
+  return true;
+}));
+$('email-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  accountStep(async ({ loginWithEmail }) => {
+    await loginWithEmail(...credentials());
+    return true;
+  });
+});
+$('email-create').addEventListener('click', () => {
+  if (!$('email-form').reportValidity()) return;
+  accountStep(async ({ createAccount }) => {
+    await createAccount(...credentials());
+    return true;
+  });
+});
+$('forgot').addEventListener('click', () => accountStep(async ({ resetPassword }) => {
+  await resetPassword(credentials()[0]);
+  accountNote('Bestaat dit account, dan krijg je een mail met een link voor een nieuw wachtwoord. Kijk ook bij je spam.');
+}));
+
+const LOGOUT_ANYWAY = 'Toch uitloggen';
+$('logout').addEventListener('click', () => accountStep(async ({ logOut }) => {
+  const saved = $('logout').textContent === LOGOUT_ANYWAY || await Promise.race([
+    syncAccount().then((complete) => settled().then((arrived) => complete && arrived)),
+    new Promise((resolve) => { setTimeout(resolve, 8000, false); }),
+  ]);
+  if (saved) {
+    await logOut();
+    return true;
+  }
+  $('logout').textContent = LOGOUT_ANYWAY;
+  accountNote('Niet alles is bij je account bewaard. Log je toch uit, dan ben je je laatste voortgang kwijt.');
+  return false;
+}));
+
+const REMOVE_SURE = 'Ja, wis mijn account en alle voortgang';
+$('remove-account').addEventListener('click', () => {
+  if ($('remove-account').textContent !== REMOVE_SURE) {
+    $('remove-account').textContent = REMOVE_SURE;
+    accountNote('Weet je het zeker? Dit kun je niet terugdraaien.');
+    return;
+  }
+  accountStep(async ({ removeAccount }) => {
+    const removed = await removeAccount();
+    if (!removed) accountNote('Log voor de zekerheid eerst uit en weer in, en verwijder daarna je account.');
+    return removed;
+  });
+});
 
 function show(view) {
   stopMateShow();

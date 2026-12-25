@@ -36,13 +36,14 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Het geluid van een stuk op een houten tafel bij elke zet, dat je kunt uitzetten
 - De partij blijft bewaard als je de pagina herlaadt
 
-## Online spelen aanzetten
+## Inloggen en online spelen aanzetten
 
-1. Maak een project op https://console.firebase.google.com, met een Realtime Database en anoniem aanmelden.
+1. Maak een project op https://console.firebase.google.com, met een Realtime Database. Zet bij Authentication drie manieren van aanmelden aan: anoniem, Google en e-mail met wachtwoord.
 2. Plak de inhoud van `database.rules.json` bij de regels van de database.
 3. Zet de gegevens van je web-app in `src/firebase-config.js`.
+4. Voeg het adres van je website toe bij Authentication > Settings > Authorized domains. Zonder dat werkt inloggen met Google niet.
 
-De regels zorgen dat alleen de twee spelers in hun partij kunnen zetten, en dat een gespeelde zet vaststaat.
+De regels zorgen dat iedereen alleen bij de eigen voortgang kan, dat alleen de twee spelers in hun partij kunnen zetten, en dat een gespeelde zet vaststaat.
 
 ## Opbouw
 
@@ -57,7 +58,8 @@ De regels zorgen dat alleen de twee spelers in hun partij kunnen zetten, en dat 
 | `src/history.js` | Bewaart partijen en telt resultaten |
 | `src/games-view.js` | De lijst met partijen en de statistieken |
 | `src/arrows.js` | Pijlen en cirkels op het bord |
-| `src/account.js` | Opslag in de browser en bij je Claude-account |
+| `src/account.js` | Opslag in de browser en bij je account |
+| `src/firebase.js`, `src/login.js` | Verbinding met Firebase en inloggen |
 | `src/variants.js` | Beginstellingen voor Chess960 en drie keer schaak |
 | `src/mistakes.js` | Maakt puzzels van je eigen fouten |
 | `src/openings.js`, `src/opening-names.js` | Openingen om te oefenen, en hun namen (Lichess, CC0) |

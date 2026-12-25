@@ -1,22 +1,17 @@
 // Online spelen via Firebase Realtime Database. Wordt pas geladen als je online gaat.
-import { firebaseConfig } from './firebase-config.js';
+import { getFire } from './firebase.js';
 import { newCode, plyKey, readRoom } from './room.js';
 
-const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 let connection = null;
 
-// Meldt je anoniem aan; je vrienden hebben dus geen account nodig.
+// Wie niet is ingelogd, speelt anoniem; je vrienden hebben dus geen account nodig.
 function connect() {
   connection ??= (async () => {
-    const [app, auth, database] = await Promise.all(['app', 'auth', 'database'].map((name) => import(`${SDK}/firebase-${name}.js`)));
-    const project = app.initializeApp(firebaseConfig);
-    const login = auth.getAuth(project);
-    await login.authStateReady();
-    const user = login.currentUser ?? (await auth.signInAnonymously(login)).user;
-    const db = database.getDatabase(project);
+    const fire = await getFire();
+    const user = fire.login.currentUser ?? (await fire.auth.signInAnonymously(fire.login)).user;
     let offset = 0; // verschil tussen de klok van de server en die van dit apparaat
-    database.onValue(database.ref(db, '.info/serverTimeOffset'), (snapshot) => { offset = snapshot.val() ?? 0; });
-    return { ...database, db, uid: user.uid, offset: () => offset };
+    fire.onValue(fire.ref(fire.db, '.info/serverTimeOffset'), (snapshot) => { offset = snapshot.val() ?? 0; });
+    return { ...fire, uid: user.uid, offset: () => offset };
   })();
   connection.catch(() => { connection = null; }); // volgende keer opnieuw proberen
   return connection;

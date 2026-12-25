@@ -1,5 +1,5 @@
 // Bewaart gespeelde partijen en telt de resultaten op.
-import { getAccount, loadLocal, saveLocal } from './account.js';
+import { getAccount, loadLocal, saveLocal, track } from './account.js';
 
 const KEY = 'chess-games';
 const LIMIT = 500; // de oudste partijen vallen eraf
@@ -20,15 +20,13 @@ export function loadGames() {
   return mergeGames(Array.isArray(stored) ? stored : [], []);
 }
 
-const collection = (account) => account.db.collection(`${account.root}/lists/games`);
-
 // Meerdere tegelijk, bij het inlezen van PGN.
 export const saveGames = (games, records) => records.reduce(saveGame, games);
 
 export function saveGame(games, record) {
   const merged = mergeGames([record], games);
   saveLocal(KEY, merged);
-  getAccount().then((account) => account && collection(account).doc(record.id).set(record)).catch(() => {});
+  track(getAccount().then((account) => account?.writeGame(record)));
   return merged;
 }
 
@@ -37,15 +35,14 @@ export async function syncGames(current) {
   try {
     const account = await getAccount();
     if (!account) return null;
-    const { docs } = await collection(account).orderBy('at', 'desc').limit(LIMIT).get();
-    const stored = docs.map((doc) => ({ ...doc.data() })).filter(valid);
+    const stored = (await account.readGames(LIMIT)).filter(valid);
     const merged = mergeGames(current(), stored);
     saveLocal(KEY, merged);
     const known = new Map(stored.map((r) => [r.id, r.at]));
     const missing = merged.filter((r) => !(known.get(r.id) >= r.at));
-    (async () => {
-      for (const record of missing) await collection(account).doc(record.id).set(record);
-    })().catch(() => {});
+    track((async () => {
+      for (const record of missing) await account.writeGame(record);
+    })());
     return merged;
   } catch {
     return null;
