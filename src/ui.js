@@ -480,7 +480,9 @@ function play(id, sure = false) {
 }
 
 function soundMove() {
-  const kind = soundFor(game.lastMove, game.status);
+  playKind(soundFor(game.lastMove, game.status));
+}
+function playKind(kind) {
   if (!muted) playSound(kind);
   if (look.buzz) buzz(kind);
 }
@@ -2094,7 +2096,11 @@ function renderReview() {
 }
 
 function goTo(index) {
+  const before = review.index;
   review.index = Math.max(0, Math.min(game.moves.length, index));
+  // Vooruit klinkt elke zet zoals toen hij gespeeld werd; terug is het gewoon een stuk dat je neerzet.
+  if (review.index > before) playKind(soundFor(game.moves[review.index - 1], gameStatus(game.positions.slice(0, review.index + 1))));
+  else if (review.index < before) playKind('move');
   marks = [];
   render();
   const button = $('moves').querySelector('[aria-current]');
