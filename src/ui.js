@@ -23,6 +23,13 @@ let game = new Game(saved.moves);
 let flipped = saved.flipped;
 let selected = null;
 let pending = null; // zet die nog op een promotiekeuze wacht
+let press = null; // ingedrukte muisknop of vinger, met het opgetilde stuk
+
+// De velden blijven bestaan en krijgen alleen nieuwe inhoud, zodat slepen en focus
+// niet afbreken als het bord opnieuw getekend wordt.
+board.innerHTML = '<button type="button"></button>'.repeat(64);
+const squares = [...board.children];
+const atPlace = (i) => (flipped ? 63 - i : i); // plaats op het scherm <-> veld
 
 function load() {
   try {
@@ -39,14 +46,18 @@ function save() {
   } catch { /* opslag geblokkeerd: spelen kan gewoon door */ }
 }
 
+function isOwn(sq) {
+  const piece = game.position.board[sq];
+  return Boolean(piece) && colorOf(piece) === game.position.turn;
+}
+
 function render() {
   const { position, lastMove, status } = game;
   const targets = selected === null ? [] : game.movesFrom(selected).map((m) => m.to);
   const checked = inCheck(position) ? position.board.indexOf(position.turn === 'w' ? 'K' : 'k') : -1;
-  const focused = document.activeElement?.dataset?.square;
 
-  board.innerHTML = Array.from({ length: 64 }, (_, i) => {
-    const sq = flipped ? 63 - i : i;
+  squares.forEach((button, i) => {
+    const sq = atPlace(i);
     const piece = position.board[sq];
     const name = squareName(sq);
     const target = targets.includes(sq);
@@ -55,14 +66,17 @@ function render() {
     if (sq === selected) classes.push('selected');
     if (target) classes.push(piece ? 'capture' : 'target');
     if (sq === checked) classes.push('check');
-    const label = name + (piece ? `, ${SIDES[colorOf(piece)].toLowerCase()} ${NAMES[piece.toLowerCase()]}` : '')
-      + (target ? ', mogelijke zet' : '');
-    return `<button type="button" class="${classes.join(' ')}" data-square="${name}" aria-label="${label}">`
-      + (i % 8 === 0 ? `<span class="rank">${name[1]}</span>` : '')
+    if (!status.over && isOwn(sq)) classes.push('movable');
+    if (press?.lifted && sq === press.from) classes.push('lifted');
+    button.className = classes.join(' ');
+    button.dataset.square = name;
+    button.setAttribute('aria-label', name
+      + (piece ? `, ${SIDES[colorOf(piece)].toLowerCase()} ${NAMES[piece.toLowerCase()]}` : '')
+      + (target ? ', mogelijke zet' : ''));
+    button.innerHTML = (i % 8 === 0 ? `<span class="rank">${name[1]}</span>` : '')
       + (i >= 56 ? `<span class="file">${name[0]}</span>` : '')
-      + (piece ? pieceSvg(piece) : '') + '</button>';
-  }).join('');
-  if (focused) board.querySelector(`[data-square="${focused}"]`)?.focus({ preventScroll: true });
+      + (piece ? pieceSvg(piece) : '');
+  });
 
   renderStatus(status, position.turn);
   renderMoves();
@@ -72,7 +86,7 @@ function render() {
 
 function renderStatus(status, turn) {
   let title = `${SIDES[turn]} is aan zet`;
-  let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : 'Klik op een stuk om te zien waar het heen kan.';
+  let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : 'Sleep een stuk, of klik erop om te zien waar het heen kan.';
   if (status.reason === 'checkmate') {
     title = `${SIDES[status.winner]} wint`;
     detail = 'Schaakmat.';
@@ -110,20 +124,108 @@ function play(id) {
   render();
 }
 
+// Speelt de zet als die mag. Bij een promotie volgt eerst de keuze van het stuk.
+function tryMove(from, to) {
+  const move = game.movesFrom(from).find((m) => m.to === to);
+  if (!move) return false;
+  const id = squareName(from) + squareName(to);
+  if (move.promotion) askPromotion(id);
+  else play(id);
+  return true;
+}
+
+function chooseSquare(sq) {
+  if (selected !== null && tryMove(selected, sq)) return;
+  selected = sq !== selected && !game.status.over && isOwn(sq) ? sq : null;
+  render();
+}
+
+// Muis en aanraking lopen via de pointer-events hieronder. Een klik met detail 0
+// komt van het toetsenbord of een schermlezer.
 board.addEventListener('click', (event) => {
   const button = event.target.closest('.square');
-  if (!button) return;
-  const sq = squareIndex(button.dataset.square);
-  const move = selected === null ? null : game.movesFrom(selected).find((m) => m.to === sq);
-  if (move) {
-    const id = squareName(move.from) + squareName(move.to);
-    if (move.promotion) askPromotion(id);
-    else play(id);
+  if (button && event.detail === 0) chooseSquare(squareIndex(button.dataset.square));
+});
+
+function squareAt(x, y) {
+  const box = board.getBoundingClientRect();
+  const c = Math.floor(((x - box.left) / box.width) * 8);
+  const r = Math.floor(((y - box.top) / box.height) * 8);
+  return c >= 0 && c < 8 && r >= 0 && r < 8 ? atPlace(r * 8 + c) : null;
+}
+
+function moveLifted(x, y) {
+  press.lifted.style.transform = `translate(${x}px, ${y}px)`;
+  const over = squareAt(x, y);
+  squares.forEach((button, i) => {
+    const sq = atPlace(i);
+    button.classList.toggle('over', sq === over && press.targets.includes(sq));
+  });
+}
+
+board.addEventListener('pointerdown', (event) => {
+  if (press || !event.isPrimary || event.button !== 0) return;
+  const from = squareAt(event.clientX, event.clientY);
+  if (from === null) return;
+  board.setPointerCapture(event.pointerId);
+  press = { pointerId: event.pointerId, from, lifted: null };
+  if (game.status.over || !isOwn(from)) return;
+
+  press.wasSelected = selected === from;
+  press.targets = game.movesFrom(from).map((m) => m.to);
+  press.lifted = document.createElement('div');
+  press.lifted.className = `lifted-piece ${event.pointerType === 'touch' ? 'touch' : ''}`;
+  press.lifted.style.setProperty('--size', `${board.clientWidth / 8}px`);
+  press.lifted.innerHTML = pieceSvg(game.position.board[from]);
+  document.body.append(press.lifted);
+  selected = from;
+  render();
+  moveLifted(event.clientX, event.clientY);
+});
+
+board.addEventListener('pointermove', (event) => {
+  if (press?.lifted && event.pointerId === press.pointerId) moveLifted(event.clientX, event.clientY);
+});
+
+board.addEventListener('pointerup', (event) => {
+  if (event.pointerId !== press?.pointerId) return;
+  const { from, lifted, wasSelected } = press;
+  const to = squareAt(event.clientX, event.clientY);
+  press = null;
+  if (!lifted) {
+    if (to === from) chooseSquare(to);
     return;
   }
-  selected = sq !== selected && game.movesFrom(sq).length ? sq : null;
+  lifted.remove();
+  if (to === from) {
+    if (wasSelected) selected = null; // tweede klik op hetzelfde stuk
+    render();
+  } else if (to === null || !tryMove(from, to)) {
+    render();
+    slideBack(from, event.clientX, event.clientY);
+  } else if (pending) render();
+});
+
+board.addEventListener('pointercancel', (event) => {
+  if (event.pointerId !== press?.pointerId) return;
+  press.lifted?.remove();
+  press = null;
   render();
 });
+
+// Een ongeldige zet: het stuk glijdt terug naar zijn eigen veld.
+function slideBack(sq, x, y) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const button = squares[atPlace(sq)];
+  const box = button.getBoundingClientRect();
+  const dx = x - (box.left + box.width / 2);
+  const dy = y - (box.top + box.height / 2);
+  button.style.zIndex = 2;
+  button.querySelector('.piece').animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+    { duration: 160, easing: 'ease-out' },
+  ).finished.catch(() => {}).then(() => { button.style.zIndex = ''; });
+}
 
 function askPromotion(id) {
   pending = id;
@@ -140,6 +242,8 @@ $('choices').addEventListener('click', (event) => {
   dialog.close();
   play(id);
 });
+
+dialog.addEventListener('close', () => { pending = null; });
 
 $('undo').addEventListener('click', () => { game.undo(); selected = null; save(); render(); });
 $('flip').addEventListener('click', () => { flipped = !flipped; save(); render(); });

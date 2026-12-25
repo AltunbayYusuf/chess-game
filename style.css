@@ -34,7 +34,9 @@ main {
   aspect-ratio: 1;
   align-self: start;
   border-radius: 6px;
-  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   box-shadow: 0 0 0 10px #3c101c, 0 22px 40px 6px #2b0a1499;
 }
 .square {
@@ -46,6 +48,8 @@ main {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+.movable { cursor: grab; touch-action: none; }
+#board:active .square { cursor: grabbing; }
 .light { background: var(--light); color: #8b3440; }
 .dark { background: var(--dark); color: #fff1ea; }
 .light.last { background: #f5cf8f; }
@@ -56,12 +60,32 @@ main {
 .target::after, .capture::after { content: ''; position: absolute; border-radius: 50%; }
 .target::after { inset: 35%; background: #14786a; box-shadow: 0 0 0 2px var(--accent); }
 .capture::after { inset: 4%; border: 4px solid #14786a; box-shadow: 0 0 0 2px var(--accent); }
+.square.over { box-shadow: inset 0 0 0 5px var(--accent); }
 .rank, .file { position: absolute; font-size: 13px; line-height: 1; font-weight: 600; }
 .rank { top: 4px; left: 4px; }
 .file { right: 4px; bottom: 4px; }
 
 .piece { display: block; width: 100%; height: 100%; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .square .piece { position: absolute; inset: 4%; width: 92%; height: 92%; filter: drop-shadow(0 2px 1px #2b0a1455); }
+.square .piece { pointer-events: none; }
+.lifted .piece { opacity: .3; }
+
+/* Het opgetilde stuk: het punt (0, 0) volgt de muis of vinger. */
+.lifted-piece { position: fixed; z-index: 10; top: 0; left: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
+.lifted-piece .piece {
+  --scale: 1.2;
+  --rise: -8%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  transform: translateY(var(--rise)) scale(var(--scale));
+  filter: drop-shadow(0 9px 5px #2b0a1488);
+  animation: lift .12s ease-out;
+}
+/* Op een aanraakscherm groter en hoger, zodat je vinger het stuk niet bedekt. */
+.lifted-piece.touch .piece { --scale: 1.6; --rise: -55%; }
+@keyframes lift { from { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lifted-piece .piece { animation: none; } }
 .piece.white { fill: var(--white-piece); stroke: var(--black-piece); }
 .piece.black { fill: var(--black-piece); stroke: #ffd9d0; stroke-width: 1.1; }
 .piece .line { fill: none; stroke-width: 2; }

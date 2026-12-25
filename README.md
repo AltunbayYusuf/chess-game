@@ -15,6 +15,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 ## Wat het nu kan
 
 - Twee spelers op één scherm
+- Zetten door te slepen, te klikken of met het toetsenbord
 - Alle regels: rokade, en passant, promotie, schaak, mat en pat
 - Automatisch remise bij driemaal dezelfde stelling, vijftig zetten zonder slag of pionzet, of te weinig materiaal
 - Zettenlijst, geslagen stukken, terugnemen en bord draaien
