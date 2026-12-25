@@ -31,6 +31,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Zetten door te slepen, te klikken of met het toetsenbord
 - Alle regels: rokade, en passant, promotie, schaak, mat en pat
 - Automatisch remise bij driemaal dezelfde stelling, vijftig zetten zonder slag of pionzet, of te weinig materiaal
+- Bij schaakmat valt de koning om, juicht de winnaar en vallen er kleine schaakstukken
 - Zettenlijst, geslagen stukken, terugnemen (alleen in vrij spel) en bord draaien
 - Het geluid van een stuk op een houten tafel bij elke zet, dat je kunt uitzetten
 - De partij blijft bewaard als je de pagina herlaadt
@@ -67,6 +68,7 @@ De regels zorgen dat alleen de twee spelers in hun partij kunnen zetten, en dat 
 | `src/look.js` | Kiezen van bord en stukken |
 | `src/online.js`, `src/room.js` | Online partijen via Firebase |
 | `src/firebase-config.js`, `database.rules.json` | Koppeling met je Firebase-project, en wie wat mag |
+| `src/mate-show.js` | De animatie bij schaakmat |
 | `src/clock.js` | De schaakklok |
 | `src/ui.js` | Menu, tekenen en klikken |
 | `src/puzzles.js` | De puzzels, uit de open database van Lichess (CC0) |

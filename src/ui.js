@@ -11,6 +11,7 @@ import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-vie
 import { loadGames, saveGame, saveGames, syncGames } from './history.js';
 import { loadLocal, saveLocal } from './account.js';
 import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook } from './look.js';
+import { animateKings, fallSide, startMateShow, stopMateShow } from './mate-show.js';
 import { earnedMedals } from './medals.js';
 import { mergeMistakes, mistakesFrom, recordKey, yourSide } from './mistakes.js';
 import { OPENINGS } from './openings.js';
@@ -201,6 +202,10 @@ function render() {
   const targets = selected === null ? [] : targetsFrom(selected);
   const checked = inCheck(position) ? position.board.indexOf(position.turn === 'w' ? 'K' : 'k') : -1;
 
+  // Na schaakmat ligt de verliezende koning om; bij nakijken alleen bij de laatste zet.
+  const mated = status.reason === 'checkmate' && !race && position === game.position ? checked : -1;
+  const champion = mated < 0 ? -1 : position.board.indexOf(position.turn === 'w' ? 'k' : 'K');
+
   squares.forEach((button, i) => {
     const sq = atPlace(i);
     const piece = position.board[sq];
@@ -211,6 +216,9 @@ function render() {
     if (sq === selected) classes.push('selected');
     if (target) classes.push(piece ? 'capture' : 'target');
     if (sq === checked) classes.push('check');
+    if (sq === mated) classes.push('fallen');
+    if (sq === champion) classes.push('champion');
+    button.style.setProperty('--side', fallSide(i));
     if (puzzle?.marked.includes(sq)) classes.push('hint');
     if (premove && (sq === premove.from || sq === premove.to)) classes.push('premove');
     if (!status.over && isOwn(sq)) classes.push('movable');
@@ -225,6 +233,10 @@ function render() {
       + (piece ? pieceSvg(piece) : '');
   });
 
+  if (mated >= 0) {
+    const king = (sq) => squares[atPlace(sq)].querySelector('.piece');
+    animateKings(king(mated), king(champion), fallSide(atPlace(mated)));
+  }
   renderArrows();
   renderStatus(status, position.turn);
   if (review) renderReview();
@@ -450,6 +462,7 @@ function afterMove() {
   if (press?.lifted && press.from === selected) press.targets = targetsFrom(selected);
   else if (press?.lifted) dropPiece();
   if (game.status.over) {
+    if (game.status.reason === 'checkmate') startMateShow();
     premove = null;
     question.close();
     recordGame();
@@ -682,6 +695,7 @@ $('undo').addEventListener('click', () => {
   game.undo();
   while (botTurn() && game.moves.length) game.undo(); // ook jouw eigen zet terug
   undone = true;
+  stopMateShow();
   selected = null;
   save();
   render();
@@ -1095,6 +1109,7 @@ function commitPuzzleMove(id) {
   game.play(id);
   selected = null;
   puzzle.marked = [];
+  if (game.status.reason === 'checkmate' && !race) startMateShow();
   if (!muted) playSound(soundFor(game.lastMove, game.status));
   render();
 }
@@ -1682,6 +1697,7 @@ for (const [store, current, update] of [
 }
 
 function show(view) {
+  stopMateShow();
   if (confirmTimer) {
     clearTimeout(confirmTimer);
     confirmReset();

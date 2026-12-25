@@ -235,6 +235,15 @@ time.low.running { background: #d8402f; color: #fff; }
 .square .piece { position: absolute; inset: 4%; width: 92%; height: 92%; filter: drop-shadow(0 2px 1px #060f2955); }
 .square .piece { pointer-events: none; }
 .lifted .piece { opacity: .3; }
+/* Schaakmat: de verliezer ligt om, de winnaar staat op goud. */
+.fallen, .champion { z-index: 2; }
+.fallen .piece { transform: translate(calc(var(--side) * -10%), 13%) rotate(calc(var(--side) * 78deg)); }
+.square.champion { background: var(--gold); }
+.confetti { position: fixed; z-index: 15; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; top: -50px; }
+.confetti .ivory { --white-fill: #fffdf6; --white-line: #0d1b44; }
+.confetti .gold { --white-fill: #f6c945; --white-line: #3d2a05; }
+.confetti .blue { --white-fill: #7fb0ea; --white-line: #0a1a42; }
 
 /* Het opgetilde stuk: het punt (0, 0) volgt de muis of vinger. */
 .lifted-piece { position: fixed; z-index: 10; top: 0; left: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
