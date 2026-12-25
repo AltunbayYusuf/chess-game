@@ -217,21 +217,26 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #toast { position: fixed; z-index: 20; top: 16px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 22px; border-radius: 6px; background: var(--gold); color: var(--night); font-weight: 600; box-shadow: 0 8px 24px #060f29aa; }
 
 #game {
+  /* Het bord is de hoofdzaak: het vult de hoogte, op de twee namen met klok na. */
+  --row: 48px;
+  --size: calc(100vh - 2 * var(--row) - 12px);
+  --size: calc(100svh - 2 * var(--row) - 12px);
   min-height: 100vh;
+  min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(0, min(100vh - 150px, 740px)) minmax(230px, 310px);
-  gap: clamp(20px, 4vw, 56px);
+  grid-template-columns: minmax(0, min(var(--size), 1100px)) minmax(230px, 320px);
+  gap: clamp(18px, 2.5vw, 44px);
   align-content: center;
   justify-content: center;
-  padding: 16px max(16px, 3vw);
+  padding: 6px max(12px, 1.5vw);
 }
-.player { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; height: 56px; }
+.player { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; height: var(--row); }
 .player strong { font: 600 20px/1 Fraunces, Georgia, serif; white-space: nowrap; flex: none; }
 .player em { flex: none; color: var(--gold); font-style: normal; font-weight: 600; }
 .captured { flex: 1; display: flex; overflow: hidden; }
 .captured .piece { flex: 0 1 26px; width: 26px; height: 26px; margin-right: -6px; }
 .captured .piece.black { fill: #7ba4da; stroke: var(--night); }
-time { min-width: 104px; padding: 7px 12px; border-radius: 6px; background: var(--panel); color: var(--soft); font: 600 24px/1.1 Figtree, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
+time { min-width: 104px; padding: 5px 12px; border-radius: 6px; background: var(--panel); color: var(--soft); font: 600 24px/1.1 Figtree, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
 time.running { background: var(--gold); color: var(--night); }
 time.low { background: #6f2530; color: #fff; }
 time.low.running { background: #d8402f; color: #fff; }
@@ -279,7 +284,7 @@ time.low.running { background: #d8402f; color: #fff; }
 #arrows { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; opacity: .85; pointer-events: none; }
 
 .piece { display: block; width: 100%; height: 100%; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.square .piece { position: absolute; inset: 4%; width: 92%; height: 92%; filter: drop-shadow(0 2px 1px #060f2955); }
+.square .piece { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 2px 1px #060f2955); }
 .square .piece { pointer-events: none; }
 .lifted .piece { opacity: .3; }
 /* Schaakmat: de verliezer ligt om, de winnaar staat op goud. */
@@ -317,7 +322,7 @@ time.low.running { background: #d8402f; color: #fff; }
 .piece .dot { fill: var(--white-line); stroke: none; }
 .piece.black .dot { fill: var(--black-line); }
 
-aside { display: flex; flex-direction: column; gap: 18px; padding-block: 56px; }
+aside { display: flex; flex-direction: column; gap: 18px; padding-block: var(--row, 48px); }
 #opening { min-height: 0; margin-top: 2px; font-weight: 600; color: var(--gold); }
 header p { margin: 8px 0 0; color: var(--soft); }
 #detail { min-height: 3em; }
@@ -418,11 +423,14 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   .cards, #medals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #extras #to-friends { grid-column: 1 / -1; }
   .pair { grid-template-columns: 1fr; }
-  #game { grid-template-columns: minmax(0, min(100vh - 150px, 640px)); align-content: start; gap: 14px; padding: 8px 16px 28px; }
-  aside { padding-block: 0; }
-  #detail { min-height: 0; }
   #games-list button { grid-template-columns: 7em 1fr; }
   #games-list small:last-child { grid-column: 2; grid-row: auto; }
+}
+/* Op een smal of staand scherm staat het bord boven de rest. */
+@media (max-width: 800px), (max-width: 1100px) and (orientation: portrait) {
+  #game { grid-template-columns: minmax(0, var(--size)); align-content: start; gap: 12px; padding: 4px 16px 28px; }
+  aside { padding-block: 0; }
+  #detail { min-height: 0; }
 }
 @media (max-width: 560px) {
   #levels-map { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -432,7 +440,10 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #setup #levels span { width: 35px; }
   #chart text { font-size: 22px; }
   #modes { max-width: 340px; margin: auto; }
-  #game { grid-template-columns: minmax(0, 1fr); }
+  #game { grid-template-columns: minmax(0, 1fr); padding-inline: 6px; }
+  .player, aside { padding-inline: 6px; }
+}
+@media (max-width: 560px), (max-height: 500px) {
   .rank, .file { font-size: 10px; }
   .rank { top: 1px; left: 2px; }
   .file { right: 2px; bottom: 1px; }
