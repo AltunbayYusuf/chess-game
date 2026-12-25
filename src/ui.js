@@ -2462,6 +2462,11 @@ $('levels-map').addEventListener('click', (event) => {
 });
 $('to-puzzles').addEventListener('click', () => show('puzzles'));
 $('to-pawn').addEventListener('click', () => river.toPawn());
+// Op een gsm staat linksboven altijd een terugknop. Hij doet hetzelfde als de knop onderaan de pagina.
+$('back').addEventListener('click', () => {
+  const { view } = document.body.dataset;
+  $(view === 'game' ? 'to-menu' : `${view}-back`).click();
+});
 $('puzzles-back').addEventListener('click', () => show('menu'));
 
 // Voegt samen wat er in deze browser en bij je account staat. Geeft false als er iets niet lukte.
@@ -2644,6 +2649,7 @@ function show(view) {
   $('puzzles').hidden = view !== 'puzzles';
   for (const name of ['friends', 'group', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
   $('game').hidden = view !== 'game';
+  $('back').hidden = view === 'menu' || view === 'puzzles'; // de puzzels hebben hun eigen balk
   if (view === 'game') {
     runClock();
     render();

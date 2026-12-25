@@ -508,6 +508,17 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #games-list button { grid-template-columns: 7em 1fr; }
   #games-list small:last-child { grid-column: 2; grid-row: auto; }
 }
+/* De terugknop linksboven, alleen op een gsm. In een partij enkel als het bord in het midden staat. */
+#back { display: none; }
+@media (max-width: 800px), (max-height: 500px) {
+  body:not([data-view=game]) #back { display: grid; }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  body[data-view=game] #back { display: grid; position: absolute; }
+}
+#back { position: fixed; z-index: 5; top: 8px; left: 8px; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--gold); color: var(--night); box-shadow: 0 3px 10px #060f2999; cursor: pointer; }
+#back svg { width: 26px; height: 26px; margin-left: -3px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+#back:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 /* Op een smal of staand scherm staat het bord boven de rest. */
 @media (max-width: 800px), (max-width: 1100px) and (orientation: portrait) {
   #game { grid-template-columns: minmax(0, var(--size)); align-content: start; gap: 12px; padding: 4px 16px 28px; }
@@ -543,8 +554,10 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
     text-align: center;
   }
   .reviewing header { grid-template-columns: 52px 1fr; column-gap: 12px; align-content: center; min-height: max(150px, calc((100svh - 100vw + 12px - 2 * var(--row)) / 2 - 12px)); text-align: left; }
+  .reviewing header { padding-top: 62px; }
   .reviewing header h1 { font-size: 22px; }
   #guide { width: 52px; height: 52px; }
+  #game:not(.reviewing) header h1 { padding-inline: 44px; }
   header h1 { font-size: 28px; }
   header p { margin-top: 4px; font-size: 15px; line-height: 1.35; text-wrap: balance; }
   #detail { min-height: 2.7em; }
@@ -552,6 +565,8 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #moves { flex: none; }
 }
 @media (max-width: 560px) and (max-height: 720px) and (orientation: portrait) {
+  .reviewing header { padding: 8px 0 0 6px; } /* de terugknop staat op de plek van de coach */
+  #guide { visibility: hidden; }
   #opening { display: none; } /* anders past het bord niet in het midden */
 }
 @media (max-width: 560px), (max-height: 500px) {

@@ -14,7 +14,7 @@
 <script>
 // GitHub laat browsers elk bestand 10 minuten bewaren. Met de versie in elk adres horen de
 // bestanden altijd bij elkaar, ook vlak na een wijziging. Bijwerken met `npm run stamp`.
-const VERSION = '3233cce67e', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
+const VERSION = '149d65c188', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
 const suffix = location.hostname.endsWith('.github.io') ? `?v=${VERSION}` : '';
 if (suffix) {
   const imports = Object.fromEntries(FILES.split(' ').map((name) => [`./src/${name}.js`, `./src/${name}.js${suffix}`]));
@@ -133,6 +133,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
   <button type="button" id="cup-back">Naar vrienden</button>
 </main>
 
+<button type="button" id="back" aria-label="Terug" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
 <main id="puzzles" hidden>
   <header>
     <button type="button" id="puzzles-back">Menu</button>
