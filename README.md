@@ -19,6 +19,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Alle regels: rokade, en passant, promotie, schaak, mat en pat
 - Automatisch remise bij driemaal dezelfde stelling, vijftig zetten zonder slag of pionzet, of te weinig materiaal
 - Zettenlijst, geslagen stukken, terugnemen en bord draaien
+- Een warm, houten geluid bij elke zet, dat je kunt uitzetten
 - De partij blijft bewaard als je de pagina herlaadt
 
 ## Opbouw
@@ -29,4 +30,5 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 | `src/game.js` | Eén partij: zetten, terugnemen, status |
 | `src/ui.js` | Tekenen en klikken |
 | `src/pieces.js` | De tekeningen van de stukken |
+| `src/sound.js` | De geluiden, gemaakt in code |
 | `test/engine.test.js` | Tests van de regels |

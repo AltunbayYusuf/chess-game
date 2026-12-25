@@ -2,6 +2,7 @@
 import { colorOf, inCheck, squareIndex, squareName } from './engine.js';
 import { Game } from './game.js';
 import { pieceSvg } from './pieces.js';
+import { playSound, soundFor } from './sound.js';
 
 const STORAGE_KEY = 'chess-game';
 const NAMES = { p: 'pion', n: 'paard', b: 'loper', r: 'toren', q: 'dame', k: 'koning' };
@@ -21,6 +22,7 @@ const dialog = $('promotion');
 const saved = load();
 let game = new Game(saved.moves);
 let flipped = saved.flipped;
+let muted = saved.muted;
 let selected = null;
 let pending = null; // zet die nog op een promotiekeuze wacht
 let press = null; // ingedrukte muisknop of vinger, met het opgetilde stuk
@@ -34,15 +36,15 @@ const atPlace = (i) => (flipped ? 63 - i : i); // plaats op het scherm <-> veld
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return { moves: Array.isArray(data?.moves) ? data.moves : [], flipped: Boolean(data?.flipped) };
+    return { moves: Array.isArray(data?.moves) ? data.moves : [], flipped: Boolean(data?.flipped), muted: Boolean(data?.muted) };
   } catch {
-    return { moves: [], flipped: false };
+    return { moves: [], flipped: false, muted: false };
   }
 }
 
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ moves: game.moves.map((m) => m.id), flipped }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ moves: game.moves.map((m) => m.id), flipped, muted }));
   } catch { /* opslag geblokkeerd: spelen kan gewoon door */ }
 }
 
@@ -81,6 +83,7 @@ function render() {
   renderStatus(status, position.turn);
   renderMoves();
   renderCaptured();
+  $('sound').textContent = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
   $('undo').disabled = game.moves.length === 0;
 }
 
@@ -118,7 +121,7 @@ function renderCaptured() {
 }
 
 function play(id) {
-  game.play(id);
+  if (game.play(id) && !muted) playSound(soundFor(game.lastMove, game.status));
   selected = null;
   save();
   render();
@@ -247,6 +250,13 @@ dialog.addEventListener('close', () => { pending = null; });
 
 $('undo').addEventListener('click', () => { game.undo(); selected = null; save(); render(); });
 $('flip').addEventListener('click', () => { flipped = !flipped; save(); render(); });
+
+$('sound').addEventListener('click', () => {
+  muted = !muted;
+  if (!muted) playSound('move');
+  save();
+  render();
+});
 
 // Een lopende partij vraagt een tweede klik, zodat je hem niet per ongeluk kwijt bent.
 const newButton = $('new');
