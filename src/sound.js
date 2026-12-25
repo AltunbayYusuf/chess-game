@@ -3,7 +3,8 @@
 const PLACE_COUNT = 5;
 // Eerst de vijf opnames van een neergezet stuk, dan het schaakgeluid en de klik bij slaan.
 const FILES = ['place-1', 'place-2', 'place-3', 'place-4', 'place-5', 'check', 'capture']
-  .map((name) => new URL(`../sounds/${name}.wav`, import.meta.url));
+  // Met dezelfde versie als dit bestand, zodat een nieuw geluid meteen te horen is.
+  .map((name) => new URL(`../sounds/${name}.wav${new URL(import.meta.url).search}`, import.meta.url));
 
 // Elk geluid is een reeks tikken: wanneer (seconden), hoe hard en op welke snelheid.
 // Sneller klinkt hoger en lichter, trager klinkt lager en zwaarder.

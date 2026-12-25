@@ -9,7 +9,7 @@
 <script>
 // GitHub laat browsers elk bestand 10 minuten bewaren. Met de versie in elk adres horen de
 // bestanden altijd bij elkaar, ook vlak na een wijziging. Bijwerken met `npm run stamp`.
-const VERSION = 'af3c077e07', FILES = 'account arrows bot-worker bot clock daily-puzzles endgames engine firebase-config firebase game games-view history login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review room sky sound thinker ui variants';
+const VERSION = '5ecfd643b1', FILES = 'account arrows bot-worker bot clock daily-puzzles endgames engine firebase-config firebase game games-view history login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review room sky sound thinker ui variants';
 const suffix = location.hostname.endsWith('.github.io') ? `?v=${VERSION}` : '';
 if (suffix) {
   const imports = Object.fromEntries(FILES.split(' ').map((name) => [`./src/${name}.js`, `./src/${name}.js${suffix}`]));
