@@ -22,6 +22,9 @@ export function loadGames() {
 
 const collection = (account) => account.db.collection(`${account.root}/lists/games`);
 
+// Meerdere tegelijk, bij het inlezen van PGN.
+export const saveGames = (games, records) => records.reduce(saveGame, games);
+
 export function saveGame(games, record) {
   const merged = mergeGames([record], games);
   saveLocal(KEY, merged);

@@ -1,5 +1,5 @@
 // De bot: zoekt vooruit met alpha-beta en waardeert stellingen op materiaal en plaats.
-import { applyMove, colorOf, gameStatus, inCheck, insufficientMaterial, legalMoves, moveId, positionKey, pseudoMoves } from './engine.js';
+import { applyMove, colorOf, gameStatus, deadPosition, inCheck, legalMoves, moveId, positionKey, pseudoMoves, threeChecks } from './engine.js';
 import { Game } from './game.js';
 
 // depth: hoeveel zetten vooruit. noise: hoeveel de bot zich mag vergissen (100 = één pion).
@@ -47,10 +47,22 @@ const TABLES = {
 const KING_END = Array.from({ length: 64 }, (_, sq) =>
   30 - 10 * (Math.abs((sq >> 3) - 3.5) + Math.abs((sq & 7) - 3.5)));
 
-// Waardering vanuit wie aan zet is.
-export function evaluate(pos) {
+// Karakters: hoe de bot speelt, los van hoe goed hij is.
+// hunt: stukken dicht bij de vijandelijke koning. shelter: pionnen voor de eigen koning.
+// trade: hoe graag hij stukken ruilt.
+export const CHARACTERS = {
+  sam: { name: 'Sam', style: 'Speelt gewoon goed', piece: 'P', hunt: 0, shelter: 0, trade: 0 },
+  vera: { name: 'Vera', style: 'Valt je koning aan', piece: 'N', hunt: 7, shelter: 0, trade: -6 },
+  bas: { name: 'Bas', style: 'Speelt voorzichtig', piece: 'R', hunt: 0, shelter: 14, trade: 0 },
+  rik: { name: 'Rik', style: 'Ruilt alles af', piece: 'B', hunt: 0, shelter: 0, trade: 12 },
+};
+const HUNT = { n: 1, b: 1, r: 1.5, q: 2 };
+
+// Waardering vanuit wie aan zet is. character geldt voor de kleur `side`, de bot zelf.
+export function evaluate(pos, character = null, side = null) {
   let score = 0;
   let pieces = 0;
+  let count = 0;
   const kings = {};
   for (let sq = 0; sq < 64; sq++) {
     const piece = pos.board[sq];
@@ -59,17 +71,51 @@ export function evaluate(pos) {
     const white = piece !== type;
     const place = white ? sq : sq ^ 56;
     if (type === 'k') { kings[white ? 'w' : 'b'] = place; continue; }
-    if (type !== 'p') pieces += VALUES[type];
+    if (type !== 'p') { pieces += VALUES[type]; count++; }
     score += (white ? 1 : -1) * (VALUES[type] + TABLES[type][place]);
   }
   const table = pieces <= 2600 ? KING_END : TABLES.k;
   score += table[kings.w] - table[kings.b];
+  if (pieces && pieces <= 1000 && Math.abs(score) > 350) score += chase(kings, score);
+  if (pos.checks) score += CHECK_VALUE[pos.checks.w] - CHECK_VALUE[pos.checks.b];
+  if (character) score += (side === 'w' ? 1 : -1) * flavour(pos.board, character, side, kings, count);
   return pos.turn === 'w' ? score : -score;
+}
+const CHECK_VALUE = [0, 80, 260, 0]; // elke keer schaak brengt de winst dichterbij
+
+// Met een gewonnen eindspel: drijf de verliezende koning naar de rand, met je eigen koning erbij.
+function chase(kings, score) {
+  const [strong, weak] = score > 0 ? [kings.w, kings.b ^ 56] : [kings.b ^ 56, kings.w];
+  const distance = Math.abs((strong >> 3) - (weak >> 3)) + Math.abs((strong & 7) - (weak & 7));
+  const edge = Math.abs((weak >> 3) - 3.5) + Math.abs((weak & 7) - 3.5);
+  return Math.sign(score) * (edge * 14 + (14 - distance) * 6);
+}
+
+function flavour(board, { hunt, shelter, trade }, side, kings, count) {
+  const own = side === 'w' ? kings.w : kings.b ^ 56;
+  const rival = side === 'w' ? kings.b ^ 56 : kings.w;
+  let score = trade * (14 - count);
+  if (hunt) {
+    for (let sq = 0; sq < 64; sq++) {
+      const piece = board[sq];
+      if (!piece || colorOf(piece) !== side) continue;
+      const near = 5 - Math.max(Math.abs((sq >> 3) - (rival >> 3)), Math.abs((sq & 7) - (rival & 7)));
+      if (near > 0) score += hunt * near * (HUNT[piece.toLowerCase()] ?? 0);
+    }
+  }
+  if (shelter) {
+    const [pawn, ahead] = side === 'w' ? ['P', -8] : ['p', 8];
+    for (const dc of [-1, 0, 1]) {
+      const c = (own & 7) + dc;
+      if (c >= 0 && c < 8 && board[(own & 56) + ahead + c] === pawn) score += shelter;
+    }
+  }
+  return score;
 }
 
 // Eerst de beloftevolle zetten: duur stuk slaan met een goedkoop stuk, en promoties.
 function promise(pos, move) {
-  const target = move.enPassant ? 'p' : pos.board[move.to]?.toLowerCase();
+  const target = move.enPassant ? 'p' : move.castle ? null : pos.board[move.to]?.toLowerCase();
   return (target ? 10 * VALUES[target] - VALUES[pos.board[move.from].toLowerCase()] + 1000 : 0)
     + (move.promotion ? VALUES[move.promotion] * 10 : 0);
 }
@@ -80,7 +126,7 @@ const ordered = (pos, moves) => moves
 
 class OutOfTime extends Error {}
 
-function createSearch(deadline, calm) {
+function createSearch(deadline, calm, character, side) {
   let nodes = 0;
   const tick = () => {
     if ((++nodes & 255) === 0 && Date.now() > deadline) throw new OutOfTime();
@@ -89,10 +135,11 @@ function createSearch(deadline, calm) {
   // Rekent alleen slagen en promoties door, zodat de bot niet midden in een ruil stopt.
   function settle(pos, alpha, beta) {
     tick();
-    const still = evaluate(pos);
+    if (threeChecks(pos)) return -MATE / 2 - 1000;
+    const still = evaluate(pos, character, side);
     if (!calm || still >= beta) return still;
     let best = still;
-    const loud = pseudoMoves(pos).filter((m) => pos.board[m.to] || m.enPassant || m.promotion === 'q');
+    const loud = pseudoMoves(pos).filter((m) => (pos.board[m.to] && !m.castle) || m.enPassant || m.promotion === 'q');
     for (const move of ordered(pos, loud)) {
       const next = applyMove(pos, move);
       if (inCheck(next, pos.turn)) continue;
@@ -104,7 +151,8 @@ function createSearch(deadline, calm) {
 
   function search(pos, depth, alpha, beta, ply) {
     tick();
-    if (pos.halfmoves >= 100 || insufficientMaterial(pos.board)) return 0;
+    if (threeChecks(pos)) return ply - MATE;
+    if (pos.halfmoves >= 100 || deadPosition(pos)) return 0;
     // Bij schaak een zet verder kijken, anders ziet de bot mat aan het einde niet.
     if (depth === 0 && calm && ply < 12 && inCheck(pos)) depth = 1;
     if (depth === 0) return settle(pos, alpha, beta);
@@ -125,10 +173,10 @@ const shuffle = (list, random) => list
   .map((item) => [random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 
 // Waardeert elke zet, de beste vooraan. positions: alle posities van de partij, de huidige als laatste.
-function rank(positions, { depth: maxDepth, noise, calm, time }, random) {
+function rank(positions, { depth: maxDepth, noise, calm, time, character }, random) {
   const pos = positions.at(-1);
   const seen = positions.map(positionKey);
-  const search = createSearch(Date.now() + time, calm);
+  const search = createSearch(Date.now() + time, calm, character, pos.turn);
   let moves = ordered(pos, shuffle(legalMoves(pos), random)).map((move) => {
     const next = applyMove(pos, move);
     const key = positionKey(next);
@@ -156,7 +204,7 @@ function rank(positions, { depth: maxDepth, noise, calm, time }, random) {
 }
 
 // Kiest een zet, zoals 'e2e4'.
-export function chooseMove(positions, levelName, { time = Infinity, random = Math.random } = {}) {
+export function chooseMove(positions, levelName, { time = Infinity, random = Math.random, character = 'sam' } = {}) {
   const level = LEVELS[levelName];
   const legal = legalMoves(positions.at(-1));
   if (!legal.length) return null;
@@ -168,6 +216,7 @@ export function chooseMove(positions, levelName, { time = Infinity, random = Mat
     noise: level.noise || (opening ? 20 : 0),
     depth: opening ? Math.min(level.depth, 3) : level.depth,
     time: Math.min(level.time, time),
+    character: character === 'sam' ? null : CHARACTERS[character],
   }, random);
   return moveId(best.move);
 }
@@ -187,8 +236,8 @@ export function acceptsDraw(positions) {
 }
 
 // Beantwoordt een vraag van de pagina, in de worker of op de pagina zelf.
-export function answer({ kind, moves, level, time }) {
-  const { positions } = new Game(moves);
+export function answer({ kind, moves, fen, level, character, time }) {
+  const { positions } = new Game(moves, null, fen);
   if (kind === 'draw') return acceptsDraw(positions);
-  return kind === 'analyse' ? analyse(positions, { time }) : chooseMove(positions, level, { time });
+  return kind === 'analyse' ? analyse(positions, { time }) : chooseMove(positions, level, { time, character });
 }

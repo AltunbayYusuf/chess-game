@@ -12,6 +12,16 @@
   --white-piece: #fffdf6;
   --black-piece: #0d1b44;
 }
+/* Kleuren van het bord en de stukken; te kiezen bij Uiterlijk. */
+body, [data-board=blue] { --board-light: #f3f1e4; --board-dark: #4a7ebd; --on-light: #28508f; --on-dark: #fff; --grain: none; }
+[data-board=wood] { --board-light: #ecd3a6; --board-dark: #a9713f; --on-light: #7a4a22; --on-dark: #fff3dc;
+  --grain: repeating-linear-gradient(94deg, #5a2f0f00 0 5px, #5a2f0f17 6px 7px, #5a2f0f00 9px 14px, #5a2f0f10 15px 17px); }
+[data-board=green] { --board-light: #eeeed8; --board-dark: #5f8f55; --on-light: #3f6a37; --on-dark: #fff; --grain: none; }
+[data-board=night] { --board-light: #8fa3c8; --board-dark: #37497a; --on-light: #1b2a55; --on-dark: #dfe8fa; --grain: none; }
+body, [data-pieces=classic] { --white-fill: #fffdf6; --white-line: #0d1b44; --black-fill: #0d1b44; --black-line: #cfe0f5; }
+[data-pieces=ivory] { --white-fill: #fbeed2; --white-line: #4b2a12; --black-fill: #55301a; --black-line: #f0d9b4; }
+[data-pieces=gold] { --white-fill: #f8d264; --white-line: #3d2a05; --black-fill: #14265c; --black-line: #f3d98c; }
+[data-pieces=contrast] { --white-fill: #fff; --white-line: #111; --black-fill: #111; --black-line: #fff; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html { background: var(--night); }
@@ -26,33 +36,36 @@ h1 { margin: 0; font: 600 clamp(32px, 4vw, 42px)/1.05 Fraunces, Georgia, serif; 
 #menu h1 { font-size: clamp(40px, 7vw, 60px); }
 #menu p { margin: 16px 0 14px; font-size: 18px; color: var(--soft); }
 #resume { margin-top: 14px; padding: 0 22px; }
-#setup { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; margin-top: 16px; max-width: 640px; }
-fieldset { display: flex; justify-content: center; margin: 0 0 8px; padding: 0; border: 0; }
-#setup .row { flex-basis: 100%; align-items: center; }
-#setup .row div { display: flex; }
-#setup .row b { margin-right: 12px; }
-#levels span { width: 40px; padding: 0; justify-content: center; }
-#level-name { width: 100px; margin-left: 12px; color: var(--soft); font-size: 15px; text-align: left; }
-legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#start { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 300px); gap: 20px 48px; align-items: center; justify-content: center; width: 100%; margin-top: 20px; }
+#menu #times p { margin: 0 0 12px; }
+#setup { display: grid; gap: 10px; text-align: left; }
+fieldset { margin: 0; padding: 0; border: 0; }
+#setup fieldset, #setup fieldset div { display: flex; flex-wrap: wrap; }
+#setup legend { padding: 0 0 2px; font-weight: 600; }
+#setup legend small { margin-left: 6px; font-size: 15px; font-weight: 400; color: var(--soft); }
 #setup label { cursor: pointer; }
 #setup input { position: absolute; opacity: 0; }
-#setup span { display: flex; align-items: center; min-height: 44px; padding: 0 16px; background: var(--panel); font-weight: 600; }
+#setup span { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; background: var(--panel); font-weight: 600; }
 #setup label:first-of-type span { border-radius: 6px 0 0 6px; }
 #setup label:last-of-type span { border-radius: 0 6px 6px 0; }
 #setup span:hover { background: var(--panel-hover); }
 #setup input:checked + span { background: var(--gold); color: var(--night); }
 #setup input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+#setup .piece { width: 28px; height: 28px; margin-left: -6px; }
+#setup #levels span { width: 38px; padding: 0; justify-content: center; }
+#menu #rule { margin: 0; font-size: 15px; }
+#menu #rule:empty { display: none; }
 
+/* Twee kolommen met om en om een licht en donker veld, als een schaakbord. */
 #modes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 600px, 135vh - 620px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-radius: 6px;
   overflow: hidden;
   box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999;
 }
 #modes button {
-  aspect-ratio: 1;
+  aspect-ratio: 1.05;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -64,7 +77,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   font: inherit;
   cursor: pointer;
 }
-#modes button:nth-child(even) { background: var(--dark); color: #fff; }
+#modes button:nth-child(4n + 2), #modes button:nth-child(4n + 3) { background: var(--dark); color: #fff; }
 #modes .piece { width: 50%; height: auto; aspect-ratio: 1; filter: drop-shadow(0 2px 1px #060f2955); transition: transform .15s; }
 #modes strong { font: 600 24px/1.2 Fraunces, Georgia, serif; }
 #modes small { font-size: 15px; line-height: 1.3; font-weight: 600; }
@@ -72,7 +85,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #modes button:hover .piece { transform: translateY(-6%) scale(1.1); }
 #modes button:focus-visible { outline: 4px solid var(--night); outline-offset: -6px; }
 
-#extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(100%, 600px, 135vh - 620px); margin-top: 16px; }
+#extras { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 960px; margin-top: 28px; }
 #extras button { padding: 9px 4px; box-shadow: inset 0 0 0 2px var(--gold); }
 #extras strong { display: block; font: 600 20px/1.2 Fraunces, Georgia, serif; }
 #extras small { font-size: 14px; color: var(--soft); }
@@ -94,7 +107,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #levels-map .piece { width: 52px; height: 52px; }
 #puzzles-back, #games-back { margin-top: 24px; padding: 0 24px; }
 
-#games { max-width: 720px; margin: auto; padding: 32px 16px 40px; text-align: center; }
+#games, #practice, #profile { max-width: 760px; margin: auto; padding: 32px 16px 40px; text-align: center; }
 #stats { margin: 20px 0; color: var(--soft); font-size: 18px; }
 #stats table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 6px; overflow: hidden; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
 #stats :is(th, td) { padding: 9px 12px; text-align: right; font-weight: 400; }
@@ -110,6 +123,43 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #games-list .loss strong { color: #ff9d8f; }
 #games-list small { grid-column: 2; font-size: 14px; color: var(--soft); }
 #games-list small:last-child { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+
+#games h1, #practice h1, #profile h1 { margin-bottom: 18px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 18px; }
+.actions button, #start-race, #start-mistakes { padding: 0 20px; }
+#practice h2, #profile h2 { margin: 32px 0 6px; font: 600 26px/1.2 Fraunces, Georgia, serif; }
+#practice h3 { margin: 16px 0 8px; font: 600 16px/1.4 Figtree, system-ui, sans-serif; color: var(--soft); }
+#practice p, #profile p { margin: 0 0 14px; color: var(--soft); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pair section { display: flex; flex-direction: column; align-items: center; padding: 18px; border-radius: 6px; background: var(--panel); }
+.pair section h2 { margin-top: 0; }
+.pair p { flex: 1; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cards button { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 0; border-radius: 6px; background: var(--panel); color: var(--ink); font: 16px/1.35 Figtree, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.cards button:hover { background: var(--panel-hover); }
+.cards strong { font: 600 18px/1.25 Fraunces, Georgia, serif; }
+.cards small { font-size: 14px; color: var(--soft); }
+.cards em, #medals em { font-size: 14px; font-style: normal; font-weight: 600; color: var(--gold); }
+.cards .done, #medals .done { box-shadow: inset 0 0 0 2px var(--gold); }
+#practice-back, #profile-back { margin-top: 28px; padding: 0 24px; }
+
+.rating strong { display: block; font: 600 56px/1.1 Fraunces, Georgia, serif; color: var(--ink); }
+#chart { position: relative; padding: 8px; border-radius: 6px; background: var(--panel); touch-action: pan-y; }
+#chart svg { display: block; width: 100%; overflow: visible; }
+#chart path { fill: none; stroke: var(--gold); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#chart circle { fill: var(--gold); stroke: var(--panel); stroke-width: 2; }
+#chart .grid { stroke: #3a5796; stroke-width: 1; }
+#chart-cross { stroke: var(--soft); stroke-width: 1; }
+#chart text { fill: var(--soft); font: 13px Figtree, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#chart text.end { fill: var(--ink); font-weight: 600; }
+#chart-tip { position: absolute; top: -26px; transform: translateX(-50%); padding: 4px 10px; border-radius: 4px; background: var(--light); color: var(--night); font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+#profile .note { margin-top: 10px; font-size: 14px; }
+#medals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; text-align: left; }
+#medals li { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 6px; background: var(--panel); }
+#medals strong { font: 600 18px/1.25 Fraunces, Georgia, serif; }
+#medals small { font-size: 14px; color: var(--soft); }
+#medals li:not(.done) strong { color: var(--soft); }
+#toast { position: fixed; z-index: 20; top: 16px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 22px; border-radius: 6px; background: var(--gold); color: var(--night); font-weight: 600; box-shadow: 0 8px 24px #060f29aa; }
 
 #game {
   min-height: 100vh;
@@ -153,8 +203,8 @@ time.low.running { background: #d8402f; color: #fff; }
 }
 .movable { cursor: grab; touch-action: none; }
 #board:active .square { cursor: grabbing; }
-.light { background: var(--light); color: #28508f; }
-.dark { background: var(--dark); color: #fff; }
+.light { background: var(--grain) var(--board-light); color: var(--on-light); }
+.dark { background: var(--grain) var(--board-dark); color: var(--on-dark); }
 .light.last { background: #fbe08c; }
 .dark.last { background: #dfb443; }
 .square.selected { background: var(--gold); }
@@ -194,15 +244,17 @@ time.low.running { background: #d8402f; color: #fff; }
 .lifted-piece.touch .piece { --scale: 1.6; --rise: -55%; }
 @keyframes lift { from { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .lifted-piece .piece { animation: none; } }
-.piece.white { fill: var(--white-piece); stroke: var(--black-piece); }
-.piece.black { fill: var(--black-piece); stroke: #cfe0f5; stroke-width: 1.1; }
+.piece.white { fill: var(--white-fill); stroke: var(--white-line); }
+.piece.black { fill: var(--black-fill); stroke: var(--black-line); stroke-width: 1.1; }
 .piece .line { fill: none; stroke-width: 2; }
-.piece.black .cross { stroke: var(--black-piece); stroke-width: 2.4; }
-.piece .dot { fill: var(--black-piece); stroke: none; }
-.piece.black .dot { fill: #cfe0f5; }
+.piece.black .cross { stroke: var(--black-fill); stroke-width: 2.4; }
+.piece .dot { fill: var(--white-line); stroke: none; }
+.piece.black .dot { fill: var(--black-line); }
 
 aside { display: flex; flex-direction: column; gap: 18px; padding-block: 56px; }
-header p { margin: 8px 0 0; color: var(--soft); min-height: 3em; }
+#opening { min-height: 0; margin-top: 2px; font-weight: 600; color: var(--gold); }
+header p { margin: 8px 0 0; color: var(--soft); }
+#detail { min-height: 3em; }
 #moves {
   flex: 1 1 140px;
   height: 140px;
@@ -231,8 +283,8 @@ header p { margin: 8px 0 0; color: var(--soft); min-height: 3em; }
 #advantage { z-index: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 nav { display: flex; flex-wrap: wrap; gap: 8px; }
 nav button { flex: 1 1 calc(50% - 4px); padding: 4px 8px; }
-nav #next, nav #review, nav #mistake, nav #to-menu { flex-basis: 100%; }
-nav button, #resume, #extras button, #puzzles-back, #games-back, #question button, #choices button {
+nav #next, nav #review, nav #to-menu { flex-basis: 100%; }
+nav button, #resume, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, .actions button, #start-race, #start-mistakes, dialog button {
   min-height: 44px;
   border: 0;
   border-radius: 6px;
@@ -242,26 +294,47 @@ nav button, #resume, #extras button, #puzzles-back, #games-back, #question butto
   cursor: pointer;
 }
 nav button:hover:not(:disabled) { background: var(--panel-hover); }
-nav button:disabled { opacity: .5; cursor: default; }
-nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #question #yes { background: var(--gold); color: var(--night); }
+nav button:disabled, .actions button:disabled, .pair button:disabled { opacity: .5; cursor: default; }
+nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close { background: var(--gold); color: var(--night); }
 nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
-nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #question #yes:hover { background: #ffe58a; }
-nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #practice-back:hover, #profile-back:hover, #start-race:hover, #start-mistakes:hover:not(:disabled), #question #yes:hover, #pgn-read:hover, #pgn-copy:hover, #look .close:hover { background: #ffe58a; }
+nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 dialog { border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }
-#question button { padding: 0 18px; }
+dialog button { padding: 0 18px; }
+#choices button { padding: 4px; }
+#look, #pgn-dialog { width: min(560px, calc(100% - 24px)); }
+#look legend { padding: 0; font-weight: 600; }
+#boards, #piece-sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 16px; text-align: center; }
+#look label { cursor: pointer; }
+#look input { position: absolute; opacity: 0; }
+#look b { font-size: 14px; font-weight: 600; }
+.sample { display: grid; grid-template-columns: 1fr 1fr; border-radius: 6px; overflow: hidden; }
+.sample i { aspect-ratio: 1; }
+#look input:checked + .sample { outline: 4px solid var(--gold); outline-offset: 1px; }
+#look input:focus-visible + .sample { outline: 4px solid var(--night); outline-offset: 1px; }
+#pgn-dialog p { margin: 10px 0; }
+#pgn-dialog label { display: block; font-weight: 600; }
+#pgn-dialog :is(textarea, #pgn-name) { width: 100%; padding: 8px 10px; border: 1px solid #7d8fb5; border-radius: 6px; background: #fff; color: var(--night); font: 16px/1.4 Figtree, system-ui, sans-serif; }
+#pgn-dialog textarea { resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+#pgn-message:empty { display: none; }
 #question { max-width: 420px; }
-#question button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
+dialog button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
 dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 #choices { display: flex; gap: 8px; }
 #choices button { width: 64px; height: 64px; padding: 4px; background: var(--dark); }
 #choices button:hover, #choices button:focus-visible { background: var(--gold); outline: 3px solid #0a1a42; }
 
 @media (max-width: 800px) {
+  #start { grid-template-columns: minmax(0, 420px); }
+  #extras { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 420px; gap: 8px; }
+  #extras strong { font-size: 18px; }
+  .cards, #medals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pair { grid-template-columns: 1fr; }
   #game { grid-template-columns: minmax(0, min(100vh - 150px, 640px)); align-content: start; gap: 14px; padding: 8px 16px 28px; }
   aside { padding-block: 0; }
-  header p { min-height: 0; }
+  #detail { min-height: 0; }
   #games-list button { grid-template-columns: 7em 1fr; }
   #games-list small:last-child { grid-column: 2; grid-row: auto; }
 }
@@ -269,19 +342,10 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #levels-map { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #levels-map button:nth-child(odd).locked { background: var(--light); color: var(--night); }
   #levels-map button:nth-child(even).locked { background: var(--dark); color: #fff; }
-  #extras { width: 100%; max-width: 380px; gap: 8px; }
-  #extras strong { font-size: 18px; }
-  #setup .row { flex-wrap: wrap; }
-  #setup .row b { margin: 0 8px 2px 0; }
-  #setup .row div { flex-basis: 100%; justify-content: center; order: 1; }
-  #level-name { width: auto; margin: 0 0 2px; }
-  #setup #levels span { width: 34px; padding: 0; }
-  #setup span { padding: 0 13px; font-size: 15px; }
-  /* Twee kolommen: opnieuw kleuren, zodat het een schaakbord blijft. */
-  #modes { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 340px, 66vh - 40px); }
-  #modes button:nth-child(4n + 1), #modes button:nth-child(4n) { background: var(--light); color: var(--night); }
-  #modes button:nth-child(4n + 2), #modes button:nth-child(4n + 3) { background: var(--dark); color: #fff; }
-  #modes button:hover { background: var(--gold); color: var(--night); }
+  #setup span { padding: 0 11px; font-size: 15px; }
+  #setup #levels span { width: 35px; }
+  #chart text { font-size: 22px; }
+  #modes { max-width: 340px; margin: auto; }
   #game { grid-template-columns: minmax(0, 1fr); }
   .rank, .file { font-size: 10px; }
   .rank { top: 1px; left: 2px; }

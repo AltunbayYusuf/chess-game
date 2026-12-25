@@ -1,6 +1,7 @@
 // Bewaart hoe ver je bent met de puzzels en welke dagpuzzels je hebt opgelost.
 // Altijd in deze browser, en op claude.ai ook bij je account, zodat het op elk apparaat klopt.
 import { getAccount, loadLocal, saveLocal } from './account.js';
+import { mergeMistakes } from './mistakes.js';
 
 const LEVELS_KEY = 'chess-puzzles';
 const DAILY_KEY = 'chess-daily';
@@ -66,3 +67,47 @@ export function streak(days, today) {
   while (solved.has(day - count)) count++;
   return count;
 }
+
+export function longestStreak(days) {
+  let best = 0;
+  let run = 0;
+  let last = null;
+  for (const day of mergeDays(days, []).map(dayNumber)) {
+    run = day - 1 === last ? run + 1 : 1;
+    last = day;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+// Geleerde openingen, gehaalde eindspelen en je record in de puzzelrace.
+const PRACTICE_KEY = 'chess-practice';
+const names = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === 'string') : []);
+export const mergePractice = (a, b) => ({
+  openings: [...new Set([...names(a?.openings), ...names(b?.openings)])],
+  endgames: [...new Set([...names(a?.endgames), ...names(b?.endgames)])],
+  race: Math.max(Number(a?.race) || 0, Number(b?.race) || 0),
+});
+const MISTAKES_KEY = 'chess-mistakes';
+
+// Bewaart en vergelijkt een lijst die alleen kan groeien: `merge` voegt twee versies samen.
+function store(key, name, merge) {
+  return {
+    load: () => merge(loadLocal(key), null),
+    save(data) {
+      saveLocal(key, data);
+      saveAccount(name, data);
+    },
+    // Geeft de samengevoegde stand, of null als er geen account is.
+    async sync(current) {
+      const stored = await loadAccount(name);
+      if (!stored) return null;
+      const merged = merge(stored, current());
+      saveLocal(key, merged);
+      if (JSON.stringify(merged) !== JSON.stringify(merge(stored, null))) saveAccount(name, merged);
+      return merged;
+    },
+  };
+}
+export const practiceStore = store(PRACTICE_KEY, 'practice', mergePractice);
+export const mistakesStore = store(MISTAKES_KEY, 'mistakes', mergeMistakes);

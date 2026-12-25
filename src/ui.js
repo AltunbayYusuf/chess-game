@@ -1,19 +1,30 @@
 // Tekent de partij en vertaalt klikken naar zetten. Alle regels zitten in engine.js.
 import { ADVICE, YOURS, arrowsSvg } from './arrows.js';
-import { LEVELS } from './bot.js';
+import { CHARACTERS, LEVELS } from './bot.js';
 import { Clock, formatTime } from './clock.js';
 import { DAILY_PUZZLES } from './daily-puzzles.js';
-import { applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, opponent, premoveTargets, squareIndex, squareName, toSan } from './engine.js';
+import { ENDGAMES } from './endgames.js';
+import { START_FEN, applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, opponent, premoveTargets, squareIndex, squareName, toFen, toSan } from './engine.js';
 import { Game } from './game.js';
-import { gamesHtml, statsHtml, timeText } from './games-view.js';
-import { loadGames, saveGame, syncGames } from './history.js';
+import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-view.js';
+import { loadGames, saveGame, saveGames, syncGames } from './history.js';
+import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook } from './look.js';
+import { earnedMedals } from './medals.js';
+import { mergeMistakes, mistakesFrom, recordKey, yourSide } from './mistakes.js';
+import { OPENINGS } from './openings.js';
+import { readPgn, writePgn } from './pgn.js';
+import { endgamesHtml, openingsHtml } from './practice-view.js';
+import { chartPoints, medalsHtml, ratingHtml } from './profile-view.js';
 import { pieceSvg } from './pieces.js';
-import { dayName, dayNumber, loadAccountDays, loadAccountReached, loadDays, loadReached, mergeDays, saveDays, saveReached, streak } from './progress.js';
+import { dayName, dayNumber, loadAccountDays, loadAccountReached, loadDays, loadReached, mergeDays, mergePractice, mistakesStore, practiceStore, saveDays, saveReached, streak } from './progress.js';
 import { PUZZLES, THEMES } from './puzzles.js';
+import { RACE_PUZZLES } from './race-puzzles.js';
+import { ratingHistory } from './rating.js';
 import { LABELS, accuracy, judge, winChance } from './review.js';
 import { paintSky } from './sky.js';
 import { loadSounds, playSound, soundFor } from './sound.js';
 import { Thinker } from './thinker.js';
+import { VARIANTS, startFen } from './variants.js';
 
 const STORAGE_KEY = 'chess-game';
 const NAMES = { p: 'pion', n: 'paard', b: 'loper', r: 'toren', q: 'dame', k: 'koning' };
@@ -28,18 +39,23 @@ const MODES = [
   { minutes: 0, piece: 'k' },
 ];
 const INCREMENTS = [0, 1, 2, 3, 5, 10]; // seconden erbij na elke eigen zet
-const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0 };
+const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0, character: 'sam', variant: 'standard' };
 const OLD_LEVELS = { easy: 3, medium: 6, hard: 10 }; // van toen er drie niveaus waren
 const BOT_PAUSE = 450; // de bot zet nooit sneller dan dit, dat speelt prettiger
 const LOW_TIME = 20_000;
 const PREMOVE_PAUSE = 120; // zo zie je eerst nog de zet van de bot
 const REVIEW_TIME = 250; // rekentijd per stelling bij het nakijken
+const SCAN_TIME = 120; // korter, bij het zoeken naar fouten in al je partijen
+const SCAN_GAMES = 20; // alleen je nieuwste partijen
+const RACE_TIME = 180_000;
+const RACE_MISSES = 3;
 const DRAWS = {
   stalemate: 'Pat',
   material: 'Te weinig stukken om mat te zetten',
   fifty: 'Vijftig zetten zonder slag of pionzet',
   repetition: 'Drie keer dezelfde stelling',
   agreed: 'Jullie hebben remise afgesproken',
+  open: 'Deze partij is niet uitgespeeld',
   timeout: 'De tijd is op, maar de tegenstander heeft alleen nog een koning',
 };
 
@@ -49,10 +65,12 @@ const dialog = $('promotion');
 const question = $('question');
 
 const saved = load();
-let game = new Game(saved.moves, saved.ending);
+let game = new Game(saved.moves, saved.ending, saved.fen);
 let gameId = saved.id; // hieronder komt de partij straks in de lijst
+let variant = saved.variant;
+let undone = saved.undone; // heb je een zet teruggenomen? Dan telt de partij niet voor je rating
 let minutes = saved.minutes; // 0 = vrij spel, zonder klok
-let bot = saved.bot; // { color, level } of null bij twee spelers
+let bot = saved.bot; // { color, level, character } of null bij twee spelers
 let setup = saved.setup; // de keuzes in het menu, voor de volgende partij
 let increment = saved.increment; // seconden erbij per zet
 let clock = minutes ? new Clock(minutes, saved.remaining, increment * 1000) : null;
@@ -66,8 +84,13 @@ let notice = ''; // antwoord op een remisevoorstel, tot de volgende zet
 let drawAsked = -1; // bij hoeveel zetten je het laatst remise voorstelde
 let puzzle = null; // de puzzel op het bord, of null bij een gewone partij
 let review = null; // de partij die je nakijkt, of null
+let drill = null; // het eindspel dat je oefent, of null
+let race = null; // de lopende puzzelrace, of null
 let parked = null; // de gewone partij, die bewaard blijft terwijl je puzzelt of nakijkt
 let games = loadGames();
+let practice = practiceStore.load();
+let mistakes = mistakesStore.load();
+let look = loadLook();
 let days = loadDays(); // dagen waarop je de dagpuzzel oploste
 let reached = loadReached(PUZZLES.length);
 let pending = null; // zet die nog op een promotiekeuze wacht
@@ -99,14 +122,17 @@ function load() {
       increment: INCREMENTS.includes(data?.increment) ? data.increment : 0,
       ending: data?.ending ?? (data?.flagged ? { reason: 'timeout', color: data.flagged } : null),
       bot: data?.bot ? { ...data.bot, level: level(data.bot.level) } : null,
-      setup: { ...setup, level: level(setup.level) },
+      fen: data?.fen ?? START_FEN,
+      variant: VARIANTS[data?.variant] ? data.variant : 'standard',
+      undone: Boolean(data?.undone),
+      setup: { ...setup, level: level(setup.level), character: CHARACTERS[setup.character] ? setup.character : 'sam' },
     };
   } catch {
-    return { id: newId(), moves: [], flipped: false, muted: false, minutes: 0, remaining: null, increment: 0, ending: null, bot: null, setup: SETUP };
+    return { id: newId(), moves: [], flipped: false, muted: false, minutes: 0, remaining: null, increment: 0, ending: null, bot: null, fen: START_FEN, variant: 'standard', undone: false, setup: SETUP };
   }
 }
 
-const currentMatch = () => ({ game, gameId, flipped, minutes, increment, clock, bot });
+const currentMatch = () => ({ game, gameId, variant, undone, flipped, minutes, increment, clock, bot });
 
 function save() {
   const match = parked ?? currentMatch();
@@ -122,6 +148,9 @@ function save() {
       increment: match.increment,
       ending: match.game.ending,
       bot: match.bot,
+      fen: match.game.fen,
+      variant: match.variant,
+      undone: match.undone,
       setup,
     }));
   } catch { /* opslag geblokkeerd: spelen kan gewoon door */ }
@@ -130,7 +159,7 @@ function save() {
 // Een stuk dat je nu mag oppakken: van wie aan zet is. Denkt de bot na, dan mag je met je
 // eigen stukken alvast een zet klaarzetten.
 function isOwn(sq) {
-  if (review || (puzzle && (puzzle.done || game.position.turn !== puzzle.side))) return false;
+  if (review || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === (bot ? opponent(bot.color) : game.position.turn);
 }
@@ -143,9 +172,10 @@ const targetsFrom = (sq) => {
 const botTurn = () => Boolean(bot) && game.position.turn === bot.color;
 const playerName = (side) => {
   if (puzzle) return side === puzzle.side ? 'Jij' : 'Tegenstander';
+  if (review?.record.names) return escapeHtml(review.record.names[side]);
   const rival = review ? review.record.bot : bot;
   if (!rival) return SIDES[side];
-  return side === rival.color ? `Bot (niveau ${Number(rival.level)})` : 'Jij';
+  return side === rival.color ? `Bot ${botName(rival)}` : 'Jij';
 };
 
 // Wat er op het bord staat: de laatste stelling, of bij het nakijken de zet die je bekijkt.
@@ -188,17 +218,19 @@ function render() {
   else renderMoves();
   renderPlayers();
   $('sound').textContent = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
-  $('hint').hidden = !puzzle || puzzle.done;
-  $('next').hidden = !puzzle?.done || Boolean(puzzle.day) || puzzle.level === PUZZLES.length - 1;
-  const playing = !puzzle && !review;
-  $('new').hidden = !playing;
+  $('hint').hidden = !puzzle || puzzle.done || puzzle.kind === 'race' || Boolean(puzzle.help);
+  $('next').hidden = !nextStep();
+  $('next').textContent = nextStep()?.text ?? '';
+  const playing = !puzzle && !review && !drill;
+  $('new').hidden = Boolean(puzzle || review);
   $('review').hidden = !playing || !status.over || !game.moves.length;
   $('draw').hidden = $('resign').hidden = !playing || status.over || !game.moves.length;
   $('draw').disabled = botTurn() || drawAsked === game.moves.length;
   $('previous').hidden = $('following').hidden = $('advantage').hidden = !review;
   if (!review) $('mistake').hidden = true;
-  $('to-menu').textContent = review ? 'Naar je partijen' : puzzle && !puzzle.day ? 'Naar de levels' : 'Naar het menu';
-  $('undo').hidden = !playing || Boolean(clock || game.ending); // met een klok geldt: gezet is gezet
+  $('pgn').hidden = !review;
+  $('to-menu').textContent = BACK[backView()];
+  $('undo').hidden = !drill && (!playing || Boolean(clock || game.ending)); // met een klok geldt: gezet is gezet
   $('undo').disabled = game.moves.length <= (bot?.color === 'w' ? 1 : 0);
   if (!confirmTimer) $('new').textContent = newLabel();
 }
@@ -206,19 +238,23 @@ function render() {
 function renderArrows() {
   const all = marks.map((mark) => ({ ...mark, color: YOURS }));
   const advice = review && adviceFor(review.index);
+  const lesson = puzzle?.help && !puzzle.done && game.position.turn === puzzle.side && puzzle.line[game.moves.length];
+  if (lesson) all.push({ from: squareIndex(lesson.slice(0, 2)), to: squareIndex(lesson.slice(2, 4)), color: ADVICE });
   if (advice) all.push({ from: squareIndex(advice.slice(0, 2)), to: squareIndex(advice.slice(2, 4)), color: ADVICE });
   $('arrows').innerHTML = arrowsSvg(all.map(({ from, to, color }) => ({ from: atPlace(from), to: atPlace(to), color })));
 }
 
 // Titel en uitleg van een afgelopen partij.
 function outcome(status, rival) {
-  if (!status.winner) return ['Remise', DRAWS[status.reason] + '.'];
+  if (!status.winner) return [status.reason === 'open' ? 'Niet uitgespeeld' : 'Remise', DRAWS[status.reason] + '.'];
   const loser = SIDES[opponent(status.winner)];
   let title = `${SIDES[status.winner]} wint`;
   if (rival) title = status.winner === rival.color ? 'De bot wint' : 'Jij wint!';
   const reasons = {
     checkmate: 'Schaakmat.',
     timeout: `De tijd van ${loser.toLowerCase()} is op.`,
+    threeChecks: 'Drie keer schaak.',
+    imported: 'De partij is gestopt vóór het mat.',
     resign: rival ? 'Je hebt opgegeven.' : `${loser} geeft op.`,
   };
   return [title, reasons[status.reason]];
@@ -231,8 +267,7 @@ function renderStatus(status, turn) {
     return;
   }
   if (puzzle) {
-    const name = puzzle.day ? 'Puzzel van vandaag' : `Level ${puzzle.level}`;
-    $('status').textContent = !puzzle.done ? name : puzzle.day ? 'Opgelost!' : `${name} gehaald!`;
+    $('status').textContent = puzzle.done ? puzzle.solved : puzzle.title;
     $('detail').textContent = puzzle.message;
     return;
   }
@@ -240,8 +275,16 @@ function renderStatus(status, turn) {
   if (bot) title = botTurn() ? 'De bot denkt na' : 'Jij bent aan zet';
   let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : botTurn() ? (premove ? 'Je zet staat klaar.' : 'Je kunt alvast een zet klaarzetten.') : 'Sleep een stuk, of klik erop om te zien waar het heen kan.';
   if (clock && !game.moves.length) detail = 'De klok start na de eerste zet van wit.';
+  const { checks } = game.position;
+  if (checks && !status.over) detail = `Schaak gegeven: ${playerName('w')} ${checks.w}, ${playerName('b')} ${checks.b}. Bij drie heb je gewonnen.`;
+  if (!game.moves.length && variant === 'chess960' && !drill) detail = VARIANTS.chess960.rule;
+  if (drill && !status.over) detail = `${drill.goal === 'win' ? 'Win dit eindspel.' : 'Houd dit remise.'} ${drill.tip}`;
   if (notice) detail = notice;
-  if (status.over) [title, detail] = outcome(status, bot);
+  if (status.over) {
+    [title, detail] = outcome(status, bot);
+    if (drill) detail += drillPassed(status) ? ' Eindspel gehaald!' : ` ${drill.goal === 'win' ? 'Je moest winnen' : 'Je moest remise houden'}. Probeer het nog eens.`;
+    else if (ratingNote) detail += ` ${ratingNote}`;
+  }
   $('status').textContent = title;
   $('detail').textContent = detail;
 }
@@ -260,6 +303,7 @@ function renderMoves() {
 
 // Boven en onder het bord: naam, geslagen stukken en klok. Draait mee met het bord.
 function renderPlayers() {
+  renderOpening();
   const taken = game.moves.slice(0, review?.index).map((m) => m.captured).filter(Boolean)
     .sort((a, b) => VALUES[b.toLowerCase()] - VALUES[a.toLowerCase()]);
   for (const [place, side] of [['top', flipped ? 'w' : 'b'], ['bottom', flipped ? 'b' : 'w']]) {
@@ -267,9 +311,10 @@ function renderPlayers() {
     $(place).innerHTML = `<strong>${playerName(side)}</strong>`
       + (score === null ? '' : `<em>${score}% nauwkeurig</em>`)
       + `<span class="captured" aria-label="Geslagen stukken">${taken.filter((p) => colorOf(p) !== side).map(pieceSvg).join('')}</span>`
-      + (clock ? `<time data-side="${side}"></time>` : '');
+      + (clock ? `<time data-side="${side}"></time>` : race && place === 'bottom' ? '<time id="race-time"></time>' : '');
   }
   renderClocks();
+  renderRaceTime();
 }
 
 function renderClocks() {
@@ -321,14 +366,26 @@ function finishMatch() {
 function recordGame() {
   const { over, reason, winner } = game.status;
   if (!over || game.moves.length < 2) return;
+  if (drill) {
+    if (drillPassed(game.status)) savePractice({ endgames: [drill.id] });
+    return;
+  }
   games = saveGame(games, {
     id: gameId, at: Date.now(), moves: game.moves.map((m) => m.id).join(' '),
     ending: game.ending, reason, winner, minutes, increment, bot,
+    ...(game.fen === START_FEN ? {} : { fen: game.fen }), ...(variant === 'standard' ? {} : { variant }), ...(undone ? { undone } : {}),
   });
+  const last = ratingHistory(games).at(-1);
+  ratingNote = last?.id === gameId ? `Je rating is nu ${last.rating} (${last.change >= 0 ? '+' : '−'}${Math.abs(last.change)}).` : '';
+  celebrate();
 }
 
 setInterval(() => {
   if (clock?.running && !checkTime()) renderClocks();
+  if (race && !race.over) {
+    if (Date.now() >= race.ends) endRace();
+    else renderRaceTime();
+  }
 }, 100);
 
 function play(id) {
@@ -490,6 +547,8 @@ board.addEventListener('pointerup', (event) => {
 const botThinker = new Thinker();
 const reviewThinker = new Thinker();
 
+// De partij op het bord, zoals de bot hem wil weten.
+const position = () => ({ moves: game.moves.map((m) => m.id), fen: game.fen });
 const cancelBot = () => botThinker.cancel();
 
 async function askBot() {
@@ -500,7 +559,7 @@ async function askBot() {
   const match = game;
   const count = game.moves.length;
   const same = () => game === match && game.moves.length === count && !game.status.over && !$('game').hidden;
-  const move = await botThinker.ask({ kind: 'move', moves: game.moves.map((m) => m.id), level: bot.level, time });
+  const move = await botThinker.ask({ kind: 'move', ...position(), level: bot.level, character: bot.character, time });
   setTimeout(() => {
     if (!same()) return;
     play(move);
@@ -577,6 +636,7 @@ $('undo').addEventListener('click', () => {
   notice = '';
   game.undo();
   while (botTurn() && game.moves.length) game.undo(); // ook jouw eigen zet terug
+  undone = true;
   selected = null;
   save();
   render();
@@ -602,7 +662,7 @@ function confirmed(button, label) {
     clearTimeout(confirmTimer);
     confirmReset();
   }
-  if (again || !inProgress()) return true;
+  if (again || drill || !inProgress()) return true;
   const before = label.textContent;
   label.textContent = 'Zeker? Klik nog eens';
   confirmReset = () => { label.textContent = before; confirmTimer = null; };
@@ -611,9 +671,12 @@ function confirmed(button, label) {
   return false;
 }
 
-function startGame(chosen, extra, rival) {
+function startGame(chosen, extra, rival, kind) {
   cancelBot();
-  game = new Game();
+  game = new Game([], null, startFen(kind));
+  variant = kind;
+  undone = false;
+  ratingNote = '';
   gameId = newId();
   minutes = chosen;
   increment = minutes ? extra : 0;
@@ -628,9 +691,17 @@ function startGame(chosen, extra, rival) {
 }
 
 $('new').addEventListener('click', (event) => {
-  if (confirmed(event.currentTarget, event.currentTarget)) startGame(minutes, increment, bot);
+  if (confirmed(event.currentTarget, event.currentTarget)) (drill ? openEndgame(drill) : startGame(minutes, increment, bot, variant));
 });
-$('to-menu').addEventListener('click', () => show(review ? 'games' : puzzle && !puzzle.day ? 'puzzles' : 'menu'));
+
+// Waar de gele knop naartoe gaat.
+const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen' };
+const backView = () => {
+  if (review) return 'games';
+  if (drill) return 'practice';
+  return puzzle ? { level: 'puzzles', day: 'menu' }[puzzle.kind] ?? 'practice' : 'menu';
+};
+$('to-menu').addEventListener('click', () => show(backView()));
 
 // Vraagt om een ja of nee. De bot en de klok lopen intussen gewoon door.
 let onYes = null;
@@ -667,7 +738,7 @@ $('draw').addEventListener('click', async () => {
   drawAsked = game.moves.length;
   notice = 'De bot denkt na over je remisevoorstel.';
   render();
-  if (await botThinker.ask({ kind: 'draw', moves: game.moves.map((m) => m.id) })) {
+  if (await botThinker.ask({ kind: 'draw', ...position() })) {
     if (!checkTime()) agree();
   } else {
     notice = 'De bot wil nog doorspelen.';
@@ -692,12 +763,14 @@ const form = $('setup');
 const choices = (name, values, text) => values.map((value) =>
   `<label><input type="radio" name="${name}" value="${value}"><span>${text(value)}</span></label>`).join('');
 $('levels').innerHTML = choices('level', Object.keys(LEVELS), (level) => level);
+$('characters').innerHTML = choices('character', Object.keys(CHARACTERS), (id) => `${pieceSvg(CHARACTERS[id].piece)}${CHARACTERS[id].name}`);
+$('variants').innerHTML = choices('variant', Object.keys(VARIANTS), (id) => VARIANTS[id].name);
 $('increments').innerHTML = choices('increment', INCREMENTS, (extra) => (extra ? `${extra} s` : 'Geen'));
 
 function chosenBot() {
   if (setup.opponent !== 'bot') return null;
   const mine = setup.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : setup.color;
-  return { color: mine === 'w' ? 'b' : 'w', level: setup.level };
+  return { color: mine === 'w' ? 'b' : 'w', level: setup.level, character: setup.character };
 }
 
 function renderSetup() {
@@ -707,6 +780,8 @@ function renderSetup() {
   }
   for (const element of form.querySelectorAll('.bot-only')) element.hidden = setup.opponent !== 'bot';
   $('level-name').textContent = LEVELS[setup.level].name;
+  $('style-name').textContent = CHARACTERS[setup.character].style;
+  $('rule').textContent = VARIANTS[setup.variant].rule ?? '';
   for (const button of $('modes').children) {
     const chosen = Number(button.dataset.minutes);
     button.querySelector('strong').textContent = !chosen ? 'Vrij spel' : setup.increment ? `${chosen} + ${setup.increment}` : `${chosen} min`;
@@ -723,40 +798,50 @@ renderSetup();
 
 $('modes').addEventListener('click', (event) => {
   const button = event.target.closest('button');
-  if (button && confirmed(button, button.querySelector('small'))) startGame(Number(button.dataset.minutes), setup.increment, chosenBot());
+  if (button && confirmed(button, button.querySelector('small'))) startGame(Number(button.dataset.minutes), setup.increment, chosenBot(), setup.variant);
 });
 $('resume').addEventListener('click', () => show('game'));
 
 // Puzzels: jij zoekt de zetten van de oplossing, de tegenstander antwoordt vanzelf.
 const PUZZLE_PAUSE = 600;
 
-const openPuzzle = (level) => startPuzzle(PUZZLES[level], { level });
+const openPuzzle = (level) => startPuzzle(PUZZLES[level], { kind: 'level', level, title: `Level ${level}`, solved: `Level ${level} gehaald!` });
 function openDaily() {
   const day = dayName(new Date());
-  startPuzzle(DAILY_PUZZLES[dayNumber(day) % DAILY_PUZZLES.length], { day });
+  startPuzzle(DAILY_PUZZLES[dayNumber(day) % DAILY_PUZZLES.length], { kind: 'day', day, title: 'Puzzel van vandaag', solved: 'Opgelost!' });
 }
 
-function startPuzzle([, fen, line, rating, theme], kind) {
+function startPuzzle([, fen, line, rating, theme], about) {
   parked ??= currentMatch();
+  drill = null;
   game = new Game([], null, fen);
-  const side = game.position.turn === 'w' ? 'b' : 'w';
-  puzzle = { ...kind, side, rating, theme, line: line.split(' '), hints: 0, marked: [], done: false, message: 'Kijk naar de zet van de tegenstander.' };
+  const side = about.side ?? opponent(game.position.turn);
+  const first = game.position.turn === side; // meestal begint de tegenstander
+  const goal = about.goal ?? `Zoek de beste zet voor ${SIDES[side].toLowerCase()}.`;
+  const ids = line.split(' ');
+  // Na jouw laatste zet is de puzzel klaar, ook als de tegenstander in de lijst nog antwoordt.
+  const last = ids.length - ((ids.length % 2 === 1) === first ? 1 : 2);
+  puzzle = { ...about, side, rating, theme, last, line: ids, hints: 0, marked: [], done: false, message: first ? goal : 'Kijk naar de zet van de tegenstander.' };
   bot = null;
   clock = null;
   minutes = 0;
   flipped = side === 'b';
   selected = null;
   show('game');
-  puzzleReply(() => { puzzle.message = `Zoek de beste zet voor ${SIDES[side].toLowerCase()}.`; });
+  if (!first) puzzleReply(() => { puzzle.message = goal; });
 }
 
 // Terug naar de gewone partij, na een puzzel of het nakijken.
 function closeSide() {
   puzzle = null;
   review = null;
+  drill = null;
+  race = null;
+  scanning = null;
+  notice = '';
   reviewThinker.cancel();
   if (!parked) return;
-  ({ game, gameId, bot, minutes, increment, clock, flipped } = parked);
+  ({ game, gameId, variant, undone, bot, minutes, increment, clock, flipped } = parked);
   parked = null;
 }
 
@@ -768,7 +853,7 @@ function puzzleReply(after) {
     after();
     commitPuzzleMove(puzzle.line[game.moves.length]);
     slidePiece(game.lastMove);
-  }, PUZZLE_PAUSE);
+  }, race ? PUZZLE_PAUSE / 2 : PUZZLE_PAUSE);
 }
 
 function commitPuzzleMove(id) {
@@ -781,33 +866,19 @@ function commitPuzzleMove(id) {
 
 function playPuzzle(id) {
   const move = legalMoves(game.position).find((m) => moveId(m) === id);
-  const mates = gameStatus([applyMove(game.position, move)]).reason === 'checkmate';
+  const mates = puzzle.kind !== 'opening' && gameStatus([applyMove(game.position, move)]).reason === 'checkmate';
   if (id !== puzzle.line[game.moves.length] && !mates) {
-    selected = null;
-    puzzle.message = 'Dat is niet de beste zet. Probeer het nog eens.';
-    render();
-    slideHome(move);
+    if (puzzle.kind === 'mistake') judgeAnswer(move);
+    else rejectMove(move);
     return;
   }
   puzzle.hints = 0;
-  puzzle.done = mates || game.moves.length === puzzle.line.length - 1;
+  puzzle.done = mates || game.moves.length >= puzzle.last;
   if (puzzle.done) {
-    if (puzzle.day) {
-      days = mergeDays(days, [puzzle.day]);
-      saveDays(days);
-      puzzle.message = `Moeilijkheid ${puzzle.rating}. ${streakText()} Morgen staat er een nieuwe.`;
-      commitPuzzleMove(id);
-      $('to-menu').focus({ preventScroll: true });
-      return;
-    }
-    const last = puzzle.level === PUZZLES.length - 1;
-    puzzle.message = last ? 'Je hebt alle puzzels opgelost. Knap gedaan!' : `Moeilijkheid ${puzzle.rating}. Je voortgang is bewaard.`;
-    if (puzzle.level + 1 > reached) {
-      reached = puzzle.level + 1;
-      saveReached(reached);
-    }
+    solvePuzzle();
     commitPuzzleMove(id);
-    $(last ? 'to-menu' : 'next').focus({ preventScroll: true });
+    if (!race) $(nextStep() ? 'next' : 'to-menu').focus({ preventScroll: true });
+    celebrate();
     return;
   }
   puzzle.message = 'Goed! De tegenstander antwoordt.';
@@ -815,18 +886,358 @@ function playPuzzle(id) {
   puzzleReply(() => { puzzle.message = 'Goed! Zoek nu de volgende zet.'; });
 }
 
+function rejectMove(move) {
+  selected = null;
+  if (race) {
+    missRace();
+    return;
+  }
+  puzzle.message = puzzle.kind === 'opening' ? 'Die zet hoort niet bij deze opening. Klik op Hint als je hem niet meer weet.' : 'Dat is niet de beste zet. Probeer het nog eens.';
+  render();
+  slideHome(move);
+}
+
+// Bij je eigen fouten kan meer dan één zet goed zijn. De bot beoordeelt wat jij speelt.
+async function judgeAnswer(move) {
+  const current = puzzle;
+  const id = moveId(move);
+  const moves = game.moves.map((m) => m.id);
+  selected = null;
+  puzzle.waiting = true;
+  puzzle.message = `De bot bekijkt ${toSan(game.position, move)}.`;
+  render();
+  const after = await reviewThinker.ask({ kind: 'analyse', fen: game.fen, moves: [...moves, id], time: REVIEW_TIME * 2 });
+  if (puzzle !== current) return;
+  puzzle.waiting = false;
+  if (judge(id, { score: puzzle.item.score, best: null }, after).label !== 'good') {
+    rejectMove(move);
+    return;
+  }
+  puzzle.line[game.moves.length] = id;
+  playPuzzle(id);
+}
+
+// Wat er gebeurt als een puzzel opgelost is, per soort.
+function solvePuzzle() {
+  const solve = {
+    level() {
+      const last = puzzle.level === PUZZLES.length - 1;
+      puzzle.message = last ? 'Je hebt alle puzzels opgelost. Knap gedaan!' : `Moeilijkheid ${puzzle.rating}. Je voortgang is bewaard.`;
+      if (puzzle.level + 1 > reached) {
+        reached = puzzle.level + 1;
+        saveReached(reached);
+      }
+    },
+    day() {
+      days = mergeDays(days, [puzzle.day]);
+      saveDays(days);
+      puzzle.message = `Moeilijkheid ${puzzle.rating}. ${streakText()} Morgen staat er een nieuwe.`;
+    },
+    mistake() {
+      saveMistakes({ items: [{ ...puzzle.item, done: true }] });
+      puzzle.message = `In je partij speelde je ${puzzle.item.played}. Dit is beter.`;
+    },
+    opening() {
+      if (puzzle.help) puzzle.message = 'Dit is de hele opening. Speel hem nu zonder hulp.';
+      else {
+        savePractice({ openings: [puzzle.opening.id] });
+        puzzle.message = `Je kent nu het begin van deze opening. ${puzzle.opening.idea}`;
+      }
+    },
+    race() {
+      race.score++;
+      const current = puzzle;
+      setTimeout(() => { if (puzzle === current && !race.over) nextRacePuzzle(); }, 350);
+    },
+  };
+  solve[puzzle.kind]();
+}
+
+// De knop na een opgeloste puzzel: { text, go }, of null als er niets volgt.
+function nextStep() {
+  if (!puzzle?.done) return null;
+  if (puzzle.kind === 'level' && puzzle.level < PUZZLES.length - 1) return { text: 'Volgende level', go: () => openPuzzle(puzzle.level + 1) };
+  if (puzzle.kind === 'opening' && puzzle.help) return { text: 'Nu zonder hulp', go: () => openOpening(puzzle.opening, false) };
+  if (puzzle.kind === 'mistake' && openMistakes().length) return { text: 'Volgende fout', go: () => openMistake() };
+  if (race?.over) return { text: 'Nog een race', go: startRace };
+  return null;
+}
+
+// Oefenen
+let scanning = null; // de zoektocht naar fouten die nu loopt
+let ratingNote = '';
+
+function savePractice(change) {
+  practice = mergePractice(practice, change);
+  practiceStore.save(practice);
+  celebrate();
+}
+function saveMistakes(change) {
+  mistakes = mergeMistakes(mistakes, change);
+  mistakesStore.save(mistakes);
+}
+const openMistakes = () => mistakes.items.filter((item) => !item.done);
+
+function openMistake() {
+  const [item] = openMistakes();
+  if (!item) return;
+  startPuzzle(['', item.fen, item.line, null, null], {
+    kind: 'mistake', item, side: item.side, title: 'Jouw fout', solved: 'Verbeterd!',
+    goal: `Hier speelde je ${item.played}. Zoek een betere zet voor ${SIDES[item.side].toLowerCase()}.`,
+  });
+}
+
+function openOpening(opening, help) {
+  startPuzzle(['', START_FEN, opening.line, null, null], {
+    kind: 'opening', opening, help, side: opening.side, title: opening.name, solved: help ? 'Goed bekeken!' : 'Geleerd!',
+    goal: help ? `${opening.idea} Volg de groene pijl.` : 'Speel de opening uit je hoofd.',
+  });
+}
+
+function openEndgame(endgame) {
+  parked ??= currentMatch();
+  cancelBot();
+  puzzle = null;
+  drill = endgame;
+  game = new Game([], null, endgame.fen);
+  bot = { color: opponent(endgame.side), level: 10, character: 'sam' };
+  clock = null;
+  minutes = 0;
+  notice = '';
+  flipped = endgame.side === 'b';
+  selected = null;
+  show('game');
+}
+const drillPassed = ({ over, winner }) => over && (winner === drill.side || (drill.goal === 'draw' && !winner));
+
+// Puzzelrace: drie minuten, steeds moeilijker, en na drie fouten is het klaar.
+function startRace() {
+  race = { score: 0, misses: 0, step: 0, ends: Date.now() + RACE_TIME, over: false };
+  nextRacePuzzle();
+}
+const raceTitle = () => `${race.score} opgelost`;
+const raceText = () => `Nog ${RACE_MISSES - race.misses} ${RACE_MISSES - race.misses === 1 ? 'fout' : 'fouten'} over. Je record is ${practice.race}.`;
+
+function nextRacePuzzle() {
+  // Elke stap een groepje verder in de lijst, met daarbinnen loting.
+  const group = 12;
+  const start = Math.min(race.step * group, RACE_PUZZLES.length - group);
+  race.step++;
+  startPuzzle(RACE_PUZZLES[start + Math.floor(Math.random() * group)], { kind: 'race', title: raceTitle(), solved: raceTitle(), goal: raceText() });
+}
+
+function missRace() {
+  race.misses++;
+  if (race.misses >= RACE_MISSES) endRace();
+  else nextRacePuzzle();
+}
+
+function endRace() {
+  const record = race.score > practice.race;
+  race.over = true;
+  dropPiece();
+  dialog.close();
+  selected = null;
+  puzzle.done = true;
+  puzzle.solved = raceTitle();
+  puzzle.message = `${race.misses >= RACE_MISSES ? 'Drie fouten, de race is klaar.' : 'De tijd is op.'} ${record ? 'Dat is een nieuw record!' : `Je record is ${practice.race}.`}`;
+  if (record) savePractice({ race: race.score });
+  if (!muted) playSound('end');
+  render();
+}
+
+function renderRaceTime() {
+  const element = $('race-time');
+  if (!element) return;
+  const left = race.over ? 0 : Math.max(0, race.ends - Date.now());
+  element.textContent = formatTime(left);
+  element.classList.toggle('running', !race.over);
+  element.classList.toggle('low', left < LOW_TIME);
+}
+
+// Zoekt fouten in je nieuwste partijen, zolang het oefenscherm open is.
+const unscanned = () => games.slice(0, SCAN_GAMES).filter((r) => yourSide(r) && !mistakes.scanned.includes(recordKey(r)));
+async function scanGames() {
+  const run = {};
+  scanning = run;
+  for (let record = unscanned()[0]; record; [record] = unscanned()) {
+    const played = new Game(record.moves.split(' '), record.ending, record.fen);
+    const moves = played.moves.map((m) => m.id);
+    const scores = [];
+    const verdicts = [];
+    for (let i = 0; i <= moves.length; i++) {
+      scores[i] = await reviewThinker.ask({ kind: 'analyse', fen: record.fen, moves: moves.slice(0, i), time: SCAN_TIME });
+      if (scanning !== run) return;
+      if (i) verdicts.push(judge(moves[i - 1], scores[i - 1], scores[i]));
+    }
+    saveMistakes({ scanned: [recordKey(record)], items: mistakesFrom(record, played, scores, verdicts) });
+    renderMistakes();
+  }
+  scanning = null;
+  renderMistakes();
+}
+
+function renderMistakes() {
+  const open = openMistakes().length;
+  const left = unscanned().length;
+  const found = mistakes.items.length;
+  let text = open ? `Er ${open === 1 ? 'staat 1 fout' : `staan ${open} fouten`} klaar om te verbeteren.` : found ? 'Je hebt al je fouten verbeterd.' : 'Speel een partij tegen de bot, dan komen je fouten hier terecht.';
+  if (left && scanning) text += ` De bot kijkt nog ${left === 1 ? '1 partij' : `${left} partijen`} na.`;
+  $('mistakes-text').textContent = text;
+  $('start-mistakes').disabled = !open;
+}
+
+function renderPractice() {
+  $('race-text').textContent = practice.race ? `Je record is ${practice.race} puzzels.` : 'Je hebt nog geen record.';
+  $('openings').innerHTML = openingsHtml(practice);
+  $('endgames').innerHTML = endgamesHtml(practice);
+  renderMistakes();
+}
+$('to-practice').addEventListener('click', () => show('practice'));
+$('practice-back').addEventListener('click', () => show('menu'));
+$('start-race').addEventListener('click', startRace);
+$('start-mistakes').addEventListener('click', () => { reviewThinker.cancel(); scanning = null; openMistake(); });
+$('practice').addEventListener('click', (event) => {
+  const { opening, endgame } = event.target.closest('button')?.dataset ?? {};
+  if (opening) openOpening(OPENINGS[opening], true);
+  if (endgame) openEndgame(ENDGAMES[endgame]);
+});
+
+// De naam van de opening onder de titel. De lijst is groot en wordt pas geladen als het nodig is.
+let openingNames = null;
+function renderOpening() {
+  const element = $('opening');
+  const count = review ? review.index : game.moves.length;
+  const show = !puzzle && !drill && game.fen === START_FEN && count > 0;
+  if (show && !openingNames) {
+    import('./opening-names.js').then((module) => { openingNames = module; renderOpening(); }).catch(() => {});
+  }
+  const text = show && openingNames ? openingNames.openingName(game.positions.slice(0, count + 1).map(toFen)) : null;
+  element.textContent = text ?? '';
+  element.hidden = !text;
+}
+
+// Medailles
+const medalState = () => ({ games, days, reached, practice, mistakes });
+let medals = earnedMedals(medalState());
+let toastTimer = null;
+function celebrate() {
+  const earned = earnedMedals(medalState());
+  const fresh = earned.filter((name) => !medals.includes(name));
+  medals = earned;
+  if (!fresh.length) return;
+  $('toast').textContent = `Medaille verdiend: ${fresh.join(', ')}`;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5000);
+}
+
+function renderProfile() {
+  medals = earnedMedals(medalState());
+  $('rating').innerHTML = ratingHtml(ratingHistory(games));
+  $('stats').innerHTML = statsHtml(games);
+  $('medals').innerHTML = medalsHtml(medals);
+  $('medals-title').textContent = `Medailles: ${medals.length} van ${$('medals').children.length}`;
+}
+$('to-profile').addEventListener('click', () => show('profile'));
+$('profile-back').addEventListener('click', () => show('menu'));
+
+// De grafiek volgt de muis of vinger en toont de dichtstbijzijnde partij.
+$('rating').addEventListener('pointermove', (event) => {
+  const svg = event.target.closest('#chart')?.querySelector('svg');
+  if (!svg) return;
+  const box = svg.getBoundingClientRect();
+  const scale = svg.viewBox.baseVal.width / box.width;
+  const x = (event.clientX - box.left) * scale;
+  const { points } = chartPoints(ratingHistory(games));
+  const point = points.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+  $('chart-cross').setAttribute('x1', point.x);
+  $('chart-cross').setAttribute('x2', point.x);
+  $('chart-cross').removeAttribute('hidden');
+  $('chart-dot').setAttribute('cx', point.x);
+  $('chart-dot').setAttribute('cy', point.y);
+  const tip = $('chart-tip');
+  const result = { win: 'gewonnen van', draw: 'remise tegen', loss: 'verloren van' }[point.result];
+  tip.textContent = `${point.rating}: ${result} niveau ${Number(point.level)}`;
+  tip.hidden = false;
+  tip.style.left = `${Math.min(Math.max(point.x / scale, 90), box.width - 90)}px`;
+});
+$('rating').addEventListener('pointerleave', () => {
+  if ($('chart')) $('rating').innerHTML = ratingHtml(ratingHistory(games));
+});
+
+// Uiterlijk
+applyLook(look);
+$('to-look').addEventListener('click', () => {
+  $('boards').innerHTML = boardsHtml(look);
+  $('piece-sets').innerHTML = piecesHtml(look);
+  $('look').showModal();
+});
+$('look').addEventListener('change', (event) => {
+  look = { ...look, [event.target.name]: event.target.value };
+  saveLook(look);
+});
+
+// Partijen inlezen en meenemen
+function openPgn(title, text, writing) {
+  $('pgn-title').textContent = title;
+  $('pgn-text').value = text;
+  $('pgn-text').readOnly = !writing;
+  $('pgn-name-row').hidden = $('pgn-read').hidden = $('pgn-file-row').hidden = !writing;
+  $('pgn-copy').hidden = writing;
+  $('pgn-message').textContent = '';
+  $('pgn-dialog').showModal();
+}
+const recordNames = (record) => record.names ?? (record.bot
+  ? { [record.bot.color]: `Bot ${botName(record.bot)}`, [opponent(record.bot.color)]: 'Jij' } : { w: 'Wit', b: 'Zwart' });
+const pgnOf = (record) => writePgn(record, recordNames(record));
+
+$('import').addEventListener('click', () => openPgn('Partijen inlezen', '', true));
+$('export').addEventListener('click', () => openPgn('Al je partijen als PGN', games.map(pgnOf).join('\n'), false));
+$('pgn').addEventListener('click', () => openPgn('Deze partij als PGN', pgnOf(review.record), false));
+$('pgn-file').addEventListener('change', async (event) => {
+  const [file] = event.target.files;
+  if (file) $('pgn-text').value = await file.text();
+  event.target.value = '';
+});
+$('pgn-read').addEventListener('click', () => {
+  const { records, failed } = readPgn($('pgn-text').value, $('pgn-name').value);
+  if (!records.length) {
+    $('pgn-message').textContent = 'Hier staat geen partij in die ik kan lezen. Plak de hele PGN-tekst, met de zetten erbij.';
+    return;
+  }
+  games = saveGames(games, records);
+  renderGames();
+  $('pgn-text').value = '';
+  $('pgn-message').textContent = `${records.length === 1 ? '1 partij' : `${records.length} partijen`} ingelezen.${failed ? ` ${failed} kon ik niet lezen.` : ''}`
+    + (records.some((r) => r.you) ? '' : ' Vul je gebruikersnaam in en lees ze nog eens in als je op je eigen fouten wilt oefenen.');
+});
+$('pgn-copy').addEventListener('click', async () => {
+  $('pgn-text').select();
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText($('pgn-text').value);
+    copied = true;
+  } catch {
+    copied = document.execCommand('copy');
+  }
+  $('pgn-message').textContent = copied ? 'Gekopieerd.' : 'De tekst is geselecteerd. Kopieer hem met Ctrl+C.';
+});
+for (const button of document.querySelectorAll('.close')) button.addEventListener('click', () => button.closest('dialog').close());
+
 // Elke klik verraadt iets meer: het idee, het stuk en dan het veld.
 $('hint').addEventListener('click', () => {
   const answer = puzzle.line[game.moves.length];
   if (!answer || game.position.turn !== puzzle.side) return;
   puzzle.hints = Math.min(puzzle.hints + 1, 3);
+  if (puzzle.hints === 1 && !puzzle.theme) puzzle.hints = 2; // zonder thema meteen het stuk
   if (puzzle.hints === 1) puzzle.message = `Hint: ${THEMES[puzzle.theme]}.`;
   if (puzzle.hints === 2) puzzle.message = 'Hint: speel met het stuk op het gemarkeerde veld.';
   if (puzzle.hints === 3) puzzle.message = 'Hint: dit is de zet.';
   puzzle.marked = [answer.slice(0, 2), answer.slice(2, 4)].slice(0, puzzle.hints - 1).map(squareIndex);
   render();
 });
-$('next').addEventListener('click', () => openPuzzle(puzzle.level + 1));
+$('next').addEventListener('click', () => nextStep()?.go());
 
 function renderLevels() {
   const total = PUZZLES.length;
@@ -851,12 +1262,16 @@ function renderExtras() {
   const count = streakNow();
   const solved = days.includes(dayName(new Date()));
   note('to-daily', solved ? `Opgelost, ${count} op rij` : count ? `${count} op rij` : 'Nieuw vandaag');
-  note('to-games', games.length ? `${games.length} gespeeld` : 'Nog geen');
+  note('to-games', games.length ? `${games.length} bewaard` : 'Nog geen');
+  const open = openMistakes().length;
+  note('to-practice', open ? `${open} ${open === 1 ? 'fout' : 'fouten'} te verbeteren` : 'Race en openingen');
+  const rating = ratingHistory(games).at(-1)?.rating;
+  note('to-profile', rating ? `Rating ${rating}` : 'Rating en medailles');
 }
 
 function renderGames() {
-  $('stats').innerHTML = statsHtml(games);
   $('games-list').innerHTML = gamesHtml(games);
+  $('export').disabled = !games.length;
 }
 $('games-list').addEventListener('click', (event) => {
   const button = event.target.closest('button');
@@ -871,15 +1286,16 @@ const reviews = new Map(); // al nagekeken partijen, zolang de pagina open is
 
 function openReview(record) {
   parked ??= currentMatch();
-  game = new Game(record.moves.split(' '), record.ending);
-  const key = `${record.id} ${record.at}`;
+  drill = null;
+  game = new Game(record.moves.split(' '), record.ending, record.fen);
+  const key = recordKey(record);
   review = reviews.get(key) ?? { record, scores: [], verdicts: [], done: false };
   reviews.set(key, review);
   review.index = game.moves.length;
   bot = null;
   clock = null;
   minutes = 0;
-  flipped = record.bot?.color === 'w';
+  flipped = yourSide(record) === 'b';
   selected = null;
   marks = [];
   buildReviewMoves();
@@ -890,16 +1306,17 @@ function openReview(record) {
 async function analyseGame(current) {
   const moves = game.moves.map((m) => m.id);
   for (let i = current.scores.length; i <= moves.length; i++) {
-    const score = await reviewThinker.ask({ kind: 'analyse', moves: moves.slice(0, i), time: REVIEW_TIME });
+    const score = await reviewThinker.ask({ kind: 'analyse', fen: game.fen, moves: moves.slice(0, i), time: REVIEW_TIME });
     if (review !== current) return;
     current.scores[i] = score;
     if (i) current.verdicts[i - 1] = judge(moves[i - 1], current.scores[i - 1], score);
     current.done = i === moves.length;
+    if (current.done) saveMistakes({ scanned: [recordKey(current.record)], items: mistakesFrom(current.record, game, current.scores, current.verdicts) });
     render();
   }
 }
 
-const sideOf = (index) => (index % 2 ? 'b' : 'w'); // wie de zet met dit nummer deed
+const sideOf = (index) => game.positions[index].turn; // wie de zet met dit nummer deed
 const lossesOf = (side) => review.verdicts.filter((_, i) => sideOf(i) === side).map((v) => v.loss);
 const isMistake = (verdict) => ['mistake', 'blunder'].includes(verdict?.label);
 
@@ -962,8 +1379,8 @@ function goTo(index) {
 
 // Tegen de bot zoeken we alleen jouw eigen fouten. Na de laatste begint het weer vooraan.
 function nextMistake() {
-  const rival = review.record.bot;
-  const found = review.verdicts.flatMap((v, i) => (isMistake(v) && (!rival || sideOf(i) !== rival.color) ? [i + 1] : []));
+  const you = yourSide(review.record);
+  const found = review.verdicts.flatMap((v, i) => (isMistake(v) && (!you || sideOf(i) === you) ? [i + 1] : []));
   return found.find((index) => index > review.index) ?? found[0] ?? null;
 }
 
@@ -1016,7 +1433,20 @@ syncGames(() => games).then((merged) => {
   games = merged;
   renderExtras();
   renderGames();
+  renderProfile();
 });
+for (const [store, current, update] of [
+  [practiceStore, () => practice, (data) => { practice = data; }],
+  [mistakesStore, () => mistakes, (data) => { mistakes = data; }],
+]) {
+  store.sync(current).then((data) => {
+    if (!data) return;
+    update(data);
+    renderPractice();
+    renderExtras();
+    renderProfile();
+  });
+}
 
 function show(view) {
   if (confirmTimer) {
@@ -1026,7 +1456,7 @@ function show(view) {
   document.body.dataset.view = view;
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
-  $('games').hidden = view !== 'games';
+  for (const name of ['games', 'practice', 'profile']) $(name).hidden = view !== name;
   $('game').hidden = view !== 'game';
   if (view === 'game') {
     runClock();
@@ -1041,6 +1471,9 @@ function show(view) {
     renderLevels();
     renderExtras();
     renderGames();
+    renderPractice();
+    renderProfile();
+    if (view === 'practice') scanGames();
     selected = null;
     premove = null;
     marks = [];

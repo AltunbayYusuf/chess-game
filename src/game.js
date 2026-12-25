@@ -3,6 +3,7 @@ import { START_FEN, applyMove, canWin, gameStatus, legalMoves, moveId, opponent,
 
 export class Game {
   constructor(moveIds = [], ending = null, fen = START_FEN) {
+    this.fen = fen;
     this.positions = [parseFen(fen)];
     this.moves = [];
     this.ending = null; // einde buiten het bord om: { reason, color }
@@ -15,9 +16,9 @@ export class Game {
     const status = gameStatus(this.positions);
     if (status.over || !this.ending) return status;
     const { reason, color } = this.ending;
-    if (reason === 'agreed') return { ...status, over: true, reason, winner: null };
+    if (reason === 'agreed' || reason === 'open') return { ...status, over: true, reason, winner: null };
     // Op tijd win je alleen als je nog mat kunt zetten; bij opgeven altijd.
-    const winner = reason === 'resign' || canWin(this.position.board, opponent(color)) ? opponent(color) : null;
+    const winner = reason !== 'timeout' || canWin(this.position.board, opponent(color)) ? opponent(color) : null;
     return { ...status, over: true, reason, winner };
   }
 
@@ -34,7 +35,7 @@ export class Game {
     if (!move) return false;
     const captured = move.enPassant
       ? (this.position.turn === 'w' ? 'p' : 'P')
-      : this.position.board[move.to];
+      : move.castle ? null : this.position.board[move.to];
     this.moves.push({ ...move, id, captured, san: toSan(this.position, move) });
     this.positions.push(applyMove(this.position, move));
     return true;

@@ -12,9 +12,6 @@ const ALL = [...DIAGONAL, ...STRAIGHT];
 const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 const SLIDES = { b: DIAGONAL, r: STRAIGHT, q: ALL };
 
-// Zodra er iets van of naar deze velden gaat, vervalt het bijbehorende rokaderecht.
-const CASTLING_LOST = { 0: 'q', 4: 'kq', 7: 'k', 56: 'Q', 60: 'KQ', 63: 'K' };
-
 const row = (sq) => sq >> 3;
 const col = (sq) => sq & 7;
 const inside = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
@@ -26,21 +23,46 @@ export const squareIndex = (name) => (8 - Number(name[1])) * 8 + 'abcdefgh'.inde
 export const moveId = (m) => squareName(m.from) + squareName(m.to) + (m.promotion ?? '');
 
 export function parseFen(fen) {
-  const [placement, turn, castling, ep, half, full] = fen.split(' ');
+  const [placement, turn, castling, ep, half, full, checks] = fen.split(' ');
   const board = [];
   for (const ch of placement.replaceAll('/', '')) {
     if (/\d/.test(ch)) board.push(...Array(Number(ch)).fill(null));
     else board.push(ch);
   }
+  const rights = castling === '-' ? '' : castling;
   return {
     board,
     turn,
-    castling: castling === '-' ? '' : castling,
+    castling: rights,
+    rooks: castlingRooks(board, rights),
+    // Alleen bij 'drie keer schaak': hoe vaak elke kleur al schaak gaf, zoals '+1+0'.
+    checks: checks ? { w: Number(checks[1]), b: Number(checks[3]) } : null,
     enPassant: ep === '-' ? null : squareIndex(ep),
     halfmoves: Number(half),
     fullmove: Number(full),
   };
 }
+
+// Op welk veld de toren van elk rokaderecht staat: de buitenste aan die kant van de koning.
+// Bij Chess960 kan dat overal op de achterste rij zijn.
+function castlingRooks(board, rights) {
+  const rooks = {};
+  for (const right of rights) {
+    const white = right === right.toUpperCase();
+    const first = white ? 56 : 0;
+    const files = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => board[first + c] === (white ? 'R' : 'r'));
+    rooks[right] = first + (right.toLowerCase() === 'k' ? files.at(-1) : files[0]);
+  }
+  return rooks;
+}
+
+// Rokade speel je door de koning twee velden te verplaatsen. Staan de koning en toren niet op
+// hun gewone plek, dan zet je de koning op de eigen toren.
+const castleTarget = (pos, king, right) => {
+  const short = right.toLowerCase() === 'k';
+  const usual = col(king) === 4 && col(pos.rooks[right]) === (short ? 7 : 0);
+  return usual ? king + (short ? 2 : -2) : pos.rooks[right];
+};
 
 export function toFen(pos) {
   const rows = [];
@@ -49,7 +71,8 @@ export function toFen(pos) {
       .replace(/1+/g, (ones) => ones.length));
   }
   const ep = pos.enPassant === null ? '-' : squareName(pos.enPassant);
-  return [rows.join('/'), pos.turn, pos.castling || '-', ep, pos.halfmoves, pos.fullmove].join(' ');
+  return [rows.join('/'), pos.turn, pos.castling || '-', ep, pos.halfmoves, pos.fullmove,
+    ...(pos.checks ? [`+${pos.checks.w}+${pos.checks.b}`] : [])].join(' ');
 }
 
 export function isAttacked(board, sq, by) {
@@ -76,6 +99,9 @@ export function inCheck(pos, color = pos.turn) {
   const king = pos.board.indexOf(color === 'w' ? 'K' : 'k');
   return isAttacked(pos.board, king, opponent(color));
 }
+
+// Alle velden van a tot en met b, op dezelfde rij.
+const path = (a, b) => Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => Math.min(a, b) + i);
 
 // Zetten volgens de loop van elk stuk; de eigen koning kan hierna nog schaak staan.
 export function pseudoMoves(pos) {
@@ -130,12 +156,18 @@ export function pseudoMoves(pos) {
     }
 
     if (type === 'k') {
-      const safe = (sq) => !isAttacked(board, sq, opponent(turn));
-      const [short, long] = turn === 'w' ? 'KQ' : 'kq';
-      if (pos.castling.includes(short) && !board[from + 1] && !board[from + 2]
-        && [from, from + 1, from + 2].every(safe)) add(from, from + 2, { castle: 'short' });
-      if (pos.castling.includes(long) && !board[from - 1] && !board[from - 2] && !board[from - 3]
-        && [from, from - 1, from - 2].every(safe)) add(from, from - 2, { castle: 'long' });
+      for (const right of pos.castling) {
+        if ((right === right.toUpperCase()) !== (turn === 'w')) continue;
+        const rook = pos.rooks[right];
+        const short = right.toLowerCase() === 'k';
+        const kingTo = r * 8 + (short ? 6 : 2);
+        const rookTo = r * 8 + (short ? 5 : 3);
+        const free = (sq) => !board[sq] || sq === from || sq === rook;
+        const safe = (sq) => !isAttacked(board, sq, opponent(turn));
+        if (path(from, kingTo).every((sq) => free(sq) && safe(sq)) && path(rook, rookTo).every(free)) {
+          add(from, castleTarget(pos, from, right), { castle: short ? 'short' : 'long' });
+        }
+      }
     }
   }
   return moves;
@@ -147,28 +179,46 @@ export function applyMove(pos, move) {
   const { from, to } = move;
   const piece = board[from];
   const white = pos.turn === 'w';
-  const capture = Boolean(board[to]) || Boolean(move.enPassant);
+  const capture = !move.castle && (Boolean(board[to]) || Boolean(move.enPassant));
 
+  if (move.castle) {
+    const short = move.castle === 'short';
+    const right = white ? (short ? 'K' : 'Q') : (short ? 'k' : 'q');
+    const rook = pos.rooks[right];
+    const first = row(from) * 8;
+    const rookPiece = board[rook];
+    board[from] = null;
+    board[rook] = null;
+    board[first + (short ? 6 : 2)] = piece;
+    board[first + (short ? 5 : 3)] = rookPiece;
+    return follow(pos, board, move, piece, false);
+  }
   board[to] = move.promotion
     ? (white ? move.promotion.toUpperCase() : move.promotion)
     : piece;
   board[from] = null;
   if (move.enPassant) board[to + (white ? 8 : -8)] = null;
-  if (move.castle) {
-    const [rookFrom, rookTo] = move.castle === 'short' ? [to + 1, to - 1] : [to - 2, to + 1];
-    board[rookTo] = board[rookFrom];
-    board[rookFrom] = null;
-  }
+  return follow(pos, board, move, piece, capture);
+}
 
-  const lost = (CASTLING_LOST[from] ?? '') + (CASTLING_LOST[to] ?? '');
-  return {
+// De stelling na een zet: wie aan zet is, rokaderechten en tellers.
+function follow(pos, board, { from, to, doubleStep }, piece, capture) {
+  const white = pos.turn === 'w';
+  // Het recht vervalt als de koning zet, of als er iets van of naar het veld van de toren gaat.
+  const kept = (right) => pos.rooks[right] !== from && pos.rooks[right] !== to
+    && piece !== (right === right.toUpperCase() ? 'K' : 'k');
+  const next = {
     board,
     turn: opponent(pos.turn),
-    castling: [...pos.castling].filter((right) => !lost.includes(right)).join(''),
-    enPassant: move.doubleStep ? (from + to) / 2 : null,
+    castling: pos.castling && [...pos.castling].filter(kept).join(''),
+    rooks: pos.rooks,
+    checks: pos.checks,
+    enPassant: doubleStep ? (from + to) / 2 : null,
     halfmoves: capture || piece.toLowerCase() === 'p' ? 0 : pos.halfmoves + 1,
     fullmove: pos.fullmove + (white ? 0 : 1),
   };
+  if (pos.checks && inCheck(next)) next.checks = { ...pos.checks, [pos.turn]: pos.checks[pos.turn] + 1 };
+  return next;
 }
 
 export function legalMoves(pos) {
@@ -190,14 +240,14 @@ export function premoveTargets(pos, from) {
     const straight = !y || !x;
     const diagonal = y === x;
     const steps = white ? -dr : dr;
-    const [short, long] = white ? 'KQ' : 'kq';
+    const castles = [...pos.castling].some((right) => (right === right.toUpperCase()) === white && castleTarget(pos, from, right) === to);
     const fits = {
       p: (steps === 1 && x <= 1) || (steps === 2 && !x && row(from) === (white ? 6 : 1)),
       n: y * x === 2,
       b: diagonal,
       r: straight,
       q: straight || diagonal,
-      k: (y <= 1 && x <= 1) || (!y && ((dc === 2 && pos.castling.includes(short)) || (dc === -2 && pos.castling.includes(long)))),
+      k: (y <= 1 && x <= 1) || castles,
     };
     if (fits[type]) targets.push(to);
   }
@@ -209,7 +259,7 @@ export function premoveTargets(pos, from) {
 export function positionKey(pos) {
   const epPossible = pos.enPassant !== null && legalMoves(pos).some((m) => m.enPassant);
   return [pos.board.map((p) => p ?? '.').join(''), pos.turn, pos.castling,
-    epPossible ? pos.enPassant : '-'].join(' ');
+    epPossible ? pos.enPassant : '-', ...(pos.checks ? [pos.checks.w, pos.checks.b] : [])].join(' ');
 }
 
 // Alleen gevallen waarin mat met geen enkele zettenreeks nog mogelijk is.
@@ -227,17 +277,25 @@ export function insufficientMaterial(board) {
 export const canWin = (board, color) =>
   board.some((p) => p && p.toLowerCase() !== 'k' && colorOf(p) === color);
 
+// Bij drie keer schaak kan ook een los paard of een losse loper nog winnen.
+export const deadPosition = ({ board, checks }) => (checks
+  ? board.every((p) => !p || p.toLowerCase() === 'k') : insufficientMaterial(board));
+
+// Heeft wie net gezet heeft voor de derde keer schaak gegeven?
+export const threeChecks = (pos) => Boolean(pos.checks) && pos.checks[opponent(pos.turn)] >= 3;
+
 // positions: alle posities van de partij, de huidige als laatste.
 export function gameStatus(positions) {
   const pos = positions.at(-1);
   const check = inCheck(pos);
+  if (threeChecks(pos)) return { over: true, reason: 'threeChecks', winner: opponent(pos.turn), check };
   if (legalMoves(pos).length === 0) {
     return check
       ? { over: true, reason: 'checkmate', winner: opponent(pos.turn), check }
       : { over: true, reason: 'stalemate', winner: null, check };
   }
   const draw = (reason) => ({ over: true, reason, winner: null, check });
-  if (insufficientMaterial(pos.board)) return draw('material');
+  if (deadPosition(pos)) return draw('material');
   if (pos.halfmoves >= 100) return draw('fifty');
   const key = positionKey(pos);
   if (positions.filter((p) => positionKey(p) === key).length >= 3) return draw('repetition');
