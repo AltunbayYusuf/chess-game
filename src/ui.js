@@ -30,6 +30,7 @@ import { RACE_PUZZLES } from './race-puzzles.js';
 import { ratingHistory } from './rating.js';
 import { PHRASES, readRoom, roomClock, roomMoves, validCode } from './room.js';
 import { LABELS, accuracy, judge, winChance } from './review.js';
+import { createRiver } from './river.js';
 import { paintSky } from './sky.js';
 import { buzz, loadSounds, playSound, soundFor } from './sound.js';
 import { Thinker } from './thinker.js';
@@ -111,6 +112,8 @@ let look = loadLook();
 applyLook(look);
 let days = loadDays(); // dagen waarop je de dagpuzzel oploste
 let reached = loadReached(PUZZLES.length);
+const river = createRiver($('river'), { total: PUZZLES.length, onLand: () => { if (!muted) playSound('move'); } });
+let visits = 0; // telt elke wissel van pagina, zodat een oude sprong geen level meer opent
 let coach = null; // { before, trying }: de waardering van de stelling en de zet die de coach bekijkt
 let pending = null; // zet die nog op een promotiekeuze wacht
 let press = null; // ingedrukte muisknop of vinger, met het opgetilde stuk
@@ -1399,10 +1402,19 @@ function solvePuzzle() {
   solve[puzzle.kind]();
 }
 
+// Een nieuw level: eerst springt je pion naar de volgende boomstam, dan gaat het level open.
+async function travelTo(level) {
+  if (!river.waiting(reached)) return openPuzzle(level);
+  const trip = show('puzzles');
+  const visit = visits;
+  await trip;
+  setTimeout(() => { if (visit === visits) openPuzzle(level); }, 450);
+}
+
 // De knop na een opgeloste puzzel: { text, go }, of null als er niets volgt.
 function nextStep() {
   if (!puzzle?.done) return null;
-  if (puzzle.kind === 'level' && puzzle.level < PUZZLES.length - 1) return { text: 'Volgende level', go: () => openPuzzle(puzzle.level + 1) };
+  if (puzzle.kind === 'level' && puzzle.level < PUZZLES.length - 1) return { text: 'Volgende level', go: () => travelTo(puzzle.level + 1) };
   if (puzzle.kind === 'opening' && puzzle.help) return { text: 'Nu zonder hulp', go: () => openOpening(puzzle.opening, false) };
   if (puzzle.kind === 'mistake' && openMistakes().length) return { text: 'Volgende fout', go: () => openMistake() };
   if (puzzle.kind === 'lesson' && puzzle.step < puzzle.lesson.steps.length - 1) return { text: 'Volgende opdracht', go: () => openLesson(puzzle.lesson, puzzle.step + 1) };
@@ -2136,13 +2148,8 @@ function renderLevels() {
   const total = PUZZLES.length;
   $('progress').textContent = reached === total
     ? 'Alle levels gehaald!'
-    : `${reached} van de ${total} gehaald. Je bent bij level ${reached}.`;
-  $('levels-map').innerHTML = PUZZLES.map((_, level) => {
-    const state = level < reached ? 'solved' : level === reached ? 'current' : 'locked';
-    const label = { solved: 'gehaald', current: 'open', locked: 'nog op slot' }[state];
-    return `<button type="button" class="${state}" data-level="${level}" aria-label="Level ${level}, ${label}"${state === 'locked' ? ' disabled' : ''}>`
-      + `${level === total - 1 ? pieceSvg('K') : ''}${level}</button>`;
-  }).join('');
+    : `${reached} van de ${total} gehaald`;
+  river.render(reached);
 }
 
 const streakNow = () => streak(days, dayName(new Date()));
@@ -2305,6 +2312,7 @@ $('levels-map').addEventListener('click', (event) => {
   if (button) openPuzzle(Number(button.dataset.level));
 });
 $('to-puzzles').addEventListener('click', () => show('puzzles'));
+$('to-pawn').addEventListener('click', () => river.toPawn());
 $('puzzles-back').addEventListener('click', () => show('menu'));
 
 // Voegt samen wat er in deze browser en bij je account staat. Geeft false als er iets niet lukte.
@@ -2479,6 +2487,7 @@ function show(view) {
     confirmReset();
   }
   document.body.dataset.view = view;
+  visits++;
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
   for (const name of ['friends', 'group', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
@@ -2517,7 +2526,7 @@ function show(view) {
     $('resume').textContent = online || waiting ? 'Ga verder met je online partij' : `Ga verder met je partij (${bot ? 'tegen de bot' : timeText(minutes, increment)})`;
   }
   scrollTo(0, 0);
-  if (view === 'puzzles') document.querySelector('.current')?.scrollIntoView({ block: 'center' });
+  if (view === 'puzzles') return river.visit();
 }
 
 addEventListener('pagehide', save);

@@ -6,7 +6,7 @@ const STARS = [[0.1, 0.14, 0.028], [0.88, 0.12, 0.045], [0.94, 0.62, 0.024]];
 const SWIRLS = [[0.42, 0.34, 0.3, 1], [0.68, 0.46, 0.2, -1]];
 
 // Vaste reeks toevalsgetallen: het schilderij is elke keer hetzelfde.
-function seeded(seed) {
+export function seeded(seed) {
   let s = seed;
   return () => {
     s = (s + 0x6d2b79f5) | 0;

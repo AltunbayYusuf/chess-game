@@ -156,20 +156,43 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* De levels vormen een schaakbord: gehaald is goud, op slot is gedimd. */
-#puzzles { max-width: 720px; margin: auto; padding: 32px 16px 40px; text-align: center; }
-#puzzles p { margin: 8px 0 20px; font-size: 18px; color: var(--soft); }
-#levels-map { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999; }
-#levels-map button { aspect-ratio: 1; padding: 0; border: 0; background: var(--light); color: var(--night); font: 600 20px/1 Fraunces, Georgia, serif; cursor: pointer; }
-#levels-map button:is(:nth-child(20n + 2), :nth-child(20n + 4), :nth-child(20n + 6), :nth-child(20n + 8), :nth-child(20n + 10),
-  :nth-child(20n + 11), :nth-child(20n + 13), :nth-child(20n + 15), :nth-child(20n + 17), :nth-child(20n + 19)) { background: var(--dark); color: #fff; }
-#levels-map button.solved { background: var(--gold); color: var(--night); box-shadow: inset 0 0 0 1px #b98a1c; }
-#levels-map button.current { background: #fff; color: var(--night); box-shadow: inset 0 0 0 5px var(--gold); font-size: 26px; }
-#levels-map button.locked { cursor: default; filter: brightness(.48); }
-#levels-map button:not(:disabled):hover { background: #ffe58a; color: var(--night); }
-#levels-map button:focus-visible { outline: 3px solid var(--night); outline-offset: -6px; }
-#levels-map button:last-child { grid-column: 1 / -1; aspect-ratio: auto; height: 76px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 26px; }
-#levels-map .piece { width: 52px; height: 52px; }
-#puzzles-back, #games-back { margin-top: 24px; padding: 0 24px; }
+/* De puzzels: een rivier met boomstammen (src/river.js schildert het landschap). */
+#puzzles header { position: sticky; z-index: 3; top: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 16px; background: var(--night); border-bottom: 3px solid var(--gold); text-align: center; }
+#puzzles header h1 { font-size: 26px; }
+#puzzles header p { margin: 4px 0 0; font-size: 15px; line-height: 1.3; color: var(--soft); }
+#puzzles header button { justify-self: start; white-space: nowrap; padding: 0 18px; }
+#puzzles header #to-pawn { justify-self: end; }
+#river { position: relative; overflow: clip; background: linear-gradient(90deg, #347d42 14%, #2c62b4 18% 82%, #347d42 86%); }
+#river canvas { position: sticky; top: 0; display: block; width: 100%; height: 100vh; margin-bottom: -100vh; pointer-events: none; }
+#levels-map button { position: absolute; width: 132px; height: 54px; margin: -27px 0 0 -66px; padding: 0; border: 0; background: none; color: #fffaf0; font: 600 21px/1 Fraunces, Georgia, serif; cursor: pointer; rotate: var(--tilt); -webkit-tap-highlight-color: transparent; }
+#levels-map .float { position: relative; display: block; animation: float 5s var(--wait) ease-in-out infinite; }
+#levels-map svg { display: block; width: 100%; height: auto; overflow: visible; }
+#levels-map b { position: absolute; inset: 9px 0 auto 24px; line-height: 38px; text-align: center; text-shadow: 0 1px 3px #1c0f05, 0 0 2px #1c0f05; }
+#levels-map button { --bark: #9a6230; --edge: #5b3517; --shine: #cf9650; --end: #edc88c; }
+#levels-map .locked { --bark: #5f4a3a; --edge: #37291f; --shine: #7d6653; --end: #a28d75; cursor: default; }
+#levels-map .locked b { color: #e6dccd; }
+#levels-map .current { --bark: #b87432; --edge: #6d3f17; --shine: #f0b765; --end: #ffe0a3; }
+#levels-map .bark { fill: var(--bark); stroke: var(--edge); stroke-width: 2.5; }
+#levels-map .stub { fill: var(--bark); stroke: var(--edge); stroke-width: 2; }
+#levels-map .end { fill: var(--end); stroke: var(--edge); stroke-width: 2.5; }
+#levels-map :is(.ring, .grain, .shine, .wake) { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; }
+#levels-map .grain { stroke-width: 2; opacity: .6; }
+#levels-map .shine { stroke: var(--shine); stroke-width: 4; }
+#levels-map .wake { stroke: #dcecf8; stroke-width: 5; opacity: .6; }
+#levels-map .current .bark { stroke: var(--gold); stroke-width: 4; }
+#levels-map .current b { inset: 22px 0 auto 24px; line-height: 24px; }
+#levels-map button:not(:disabled):hover .bark { fill: #c98540; }
+#levels-map button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 24px; }
+#levels-map .island { width: 240px; height: 130px; margin: -65px 0 0 -120px; rotate: none; }
+#levels-map .island .float { animation: none; }
+#levels-map .island .piece { position: absolute; top: -14px; left: 88px; width: 64px; height: 64px; }
+#levels-map .island .piece:nth-of-type(2) { top: 6px; left: 34px; width: 50px; height: 50px; }
+#levels-map .island .piece:nth-of-type(4) { top: 6px; left: 156px; width: 50px; height: 50px; }
+#levels-map .island b { inset: 92px 0 auto; font-size: 24px; line-height: 24px; }
+#traveller { position: absolute; z-index: 2; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+#traveller .piece { position: absolute; left: -30px; bottom: -8px; width: 60px; height: 60px; filter: drop-shadow(0 4px 3px #0a1a4299); }
+@keyframes float { 50% { transform: translateY(4px) rotate(1.6deg); } }
+#games-back { margin-top: 24px; padding: 0 24px; }
 
 #games, #practice, #profile, #friends, #cup, #group { max-width: 760px; margin: auto; padding: 32px 16px 40px; text-align: center; }
 #stats { margin: 20px 0; color: var(--soft); font-size: 18px; }
@@ -368,7 +391,7 @@ header p { margin: 8px 0 0; color: var(--soft); }
 nav { display: flex; flex-wrap: wrap; gap: 8px; }
 nav button { flex: 1 1 calc(50% - 4px); padding: 4px 8px; }
 nav #next, nav #review, nav #to-menu { flex-basis: 100%; }
-nav button, #resume, #install, #to-account, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #friends-back, #cup-back, #cup-quit, #cup-start, #cup-copy, #group-back, #group-quit, #group-copy, #new-group button, #new-cup, #open-cup, #friends-login, #add-friend button, .rows button, #phrases button, #challenge button, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
+nav button, #to-pawn, #resume, #install, #to-account, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #friends-back, #cup-back, #cup-quit, #cup-start, #cup-copy, #group-back, #group-quit, #group-copy, #new-group button, #new-cup, #open-cup, #friends-login, #add-friend button, .rows button, #phrases button, #challenge button, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
   min-height: 44px;
   border: 0;
   border-radius: 6px;
@@ -377,12 +400,12 @@ nav button, #resume, #install, #to-account, #extras button, #puzzles-back, #game
   font: 600 16px/1.2 Figtree, system-ui, sans-serif;
   cursor: pointer;
 }
-nav button:hover:not(:disabled), #to-account:hover { background: var(--panel-hover); }
+nav button:hover:not(:disabled), #to-pawn:hover, #to-account:hover { background: var(--panel-hover); }
 nav button:disabled, .actions button:disabled, .pair button:disabled { opacity: .5; cursor: default; }
 nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close, #google, #email-login, #join-go, #invite-copy, #cup-copy, #group-copy, #group-back, #group-yes, #new-group button, #friends-back, #cup-back, #cup-start, #friends-login, #add-friend button, .rows .gold, #challenge-yes { background: var(--gold); color: var(--night); }
 nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
 nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #practice-back:hover, #profile-back:hover, #start-race:hover, #start-mistakes:hover:not(:disabled), #question #yes:hover, #pgn-read:hover, #pgn-copy:hover, #look .close:hover { background: #ffe58a; }
-nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, :is(#friends, #cup, #group, #phrases, #challenge) button:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+nav button:focus-visible, #to-pawn:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, :is(#friends, #cup, #group, #phrases, #challenge) button:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 dialog { color-scheme: light; border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }
@@ -445,9 +468,14 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   aside { padding-block: 0; }
 }
 @media (max-width: 560px) {
-  #levels-map { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  #levels-map button:nth-child(odd).locked { background: var(--light); color: var(--night); }
-  #levels-map button:nth-child(even).locked { background: var(--dark); color: #fff; }
+  #puzzles header { gap: 8px; padding: 8px 10px; }
+  #puzzles header h1 { font-size: 21px; }
+  #puzzles header p { font-size: 13px; }
+  #puzzles header button { padding: 0 11px; font-size: 14px; }
+  #levels-map button:not(.island) { width: 104px; height: 43px; margin: -21px 0 0 -52px; font-size: 18px; }
+  #levels-map button:not(.island) b { inset: 5px 0 auto 18px; line-height: 32px; }
+  #levels-map button.current:not(.island) b { inset: 17px 0 auto 18px; line-height: 20px; }
+  #traveller .piece { left: -25px; width: 50px; height: 50px; }
   #setup span { padding: 0 11px; font-size: 15px; }
   #setup #levels span { width: 35px; }
   #modes small { font-size: 14px; }
@@ -484,5 +512,6 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 }
 @media (prefers-reduced-motion: reduce) {
   body::before { transition: none; }
+  #levels-map .float { animation: none; }
   #modes .piece { transition: none; }
 }
