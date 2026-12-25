@@ -2,7 +2,7 @@
 import { resultFor } from './history.js';
 import { longestStreak } from './progress.js';
 
-const wins = ({ games }) => games.filter((r) => resultFor(r) === 'win');
+const wins = ({ games }) => games.filter((r) => r.bot && resultFor(r) === 'win');
 const beat = (level) => (state) => wins(state).some((r) => r.bot.level >= level);
 const level = (number) => ({ reached }) => reached > number;
 
@@ -15,7 +15,7 @@ export const MEDALS = [
   { name: 'Snel klaar', goal: 'Zet de bot mat in 20 zetten of minder', test: (s) => wins(s).some((r) => r.reason === 'checkmate' && r.moves.split(' ').length <= 40) },
   { name: 'Alle karakters', goal: 'Win van Sam, Vera, Bas en Rik', test: (s) => new Set(wins(s).map((r) => r.bot.character ?? 'sam')).size >= 4 },
   { name: 'Avonturier', goal: 'Win een partij Chess960 of drie keer schaak', test: (s) => wins(s).some((r) => r.variant) },
-  { name: 'Vaste speler', goal: 'Speel 25 partijen', test: ({ games }) => games.filter((r) => !r.names).length >= 25 },
+  { name: 'Vaste speler', goal: 'Speel 25 partijen', test: ({ games }) => games.filter((r) => !r.names || r.online).length >= 25 },
   { name: 'Puzzelaar', goal: 'Haal puzzellevel 10', test: level(10) },
   { name: 'Puzzelkenner', goal: 'Haal puzzellevel 50', test: level(50) },
   { name: 'Puzzelmeester', goal: 'Haal puzzellevel 100', test: level(100) },

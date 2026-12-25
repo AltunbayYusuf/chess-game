@@ -7,7 +7,7 @@ const START = 800;
 const POINTS = { win: 1, draw: 0.5, loss: 0 };
 
 // Alleen gewone partijen waarin je geen zetten terugnam tellen mee.
-const counts = (record) => Boolean(resultFor(record)) && !record.undone && (record.variant ?? 'standard') === 'standard';
+const counts = (record) => Boolean(record.bot) && !record.undone && (record.variant ?? 'standard') === 'standard';
 
 // Oudste eerst: { at, rating, change, result, level }.
 export function ratingHistory(games) {

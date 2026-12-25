@@ -53,19 +53,21 @@ export async function syncGames(current) {
 }
 
 // Resultaat voor jou: 'win', 'loss' of 'draw'. Zonder bot is er geen 'jij', dan null.
-export function resultFor({ bot, winner }) {
-  if (!bot) return null;
+export function resultFor({ bot, online, you, winner }) {
+  if (!bot && !online) return null;
   if (!winner) return 'draw';
+  if (online) return winner === you ? 'win' : 'loss';
   return winner === bot.color ? 'loss' : 'win';
 }
 
 // Per niveau en in totaal: gewonnen, remise en verloren.
 export function countResults(games) {
   const empty = () => ({ win: 0, draw: 0, loss: 0 });
-  const stats = { total: empty(), levels: {}, friends: 0 };
+  const stats = { total: empty(), levels: {}, online: empty(), friends: 0 };
   for (const record of games) {
     const result = resultFor(record);
     if (!result) { stats.friends++; continue; }
+    if (record.online) { stats.online[result]++; continue; }
     stats.total[result]++;
     (stats.levels[record.bot.level] ??= empty())[result]++;
   }

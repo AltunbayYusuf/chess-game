@@ -16,13 +16,14 @@ export const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (ch) => `&#
 export const botName = (bot) => `${CHARACTERS[bot.character]?.name ?? 'Sam'}, niveau ${Number(bot.level)}`;
 
 export function statsHtml(games) {
-  const { total, levels } = countResults(games);
+  const { total, levels, online } = countResults(games);
   const cells = ({ win, draw, loss }) => `<td>${win}</td><td>${draw}</td><td>${loss}</td>`;
   const played = Object.keys(LEVELS).filter((level) => levels[level]);
-  if (!played.length) return '<p>Speel tegen de bot, dan zie je hier per niveau hoe vaak je wint.</p>';
+  const friends = online.win + online.draw + online.loss;
+  if (!played.length && !friends) return '<p>Speel tegen de bot, dan zie je hier per niveau hoe vaak je wint.</p>';
   return `<table><thead><tr><th scope="col">Tegen de bot</th><th scope="col">Gewonnen</th><th scope="col">Remise</th><th scope="col">Verloren</th></tr></thead>
     <tbody>${played.map((level) => `<tr><th scope="row">Niveau ${level}</th>${cells(levels[level])}</tr>`).join('')}</tbody>
-    <tfoot><tr><th scope="row">Totaal</th>${cells(total)}</tr></tfoot></table>`;
+    <tfoot><tr><th scope="row">Totaal</th>${cells(total)}</tr>${friends ? `<tr><th scope="row">Online</th>${cells(online)}</tr>` : ''}</tfoot></table>`;
 }
 
 export function gamesHtml(games) {

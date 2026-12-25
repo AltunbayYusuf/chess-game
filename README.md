@@ -20,6 +20,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Afgelopen partijen terugkijken, met resultaten per niveau
 - Opgeven, remise voorstellen, een zet klaarzetten terwijl de bot denkt, en pijlen tekenen met de rechtermuisknop
 - Chess960 en drie keer schaak
+- Online tegen een vriend via een link, als je een eigen Firebase-project koppelt (zie hieronder)
 - Oefenen: puzzelrace, je eigen fouten, 18 openingen en 10 eindspelen
 - Eigen rating met grafiek, en 17 medailles
 - Vier borden en vier kleuren stukken
@@ -33,6 +34,14 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 - Zettenlijst, geslagen stukken, terugnemen (alleen in vrij spel) en bord draaien
 - Het geluid van een stuk op een houten tafel bij elke zet, dat je kunt uitzetten
 - De partij blijft bewaard als je de pagina herlaadt
+
+## Online spelen aanzetten
+
+1. Maak een project op https://console.firebase.google.com, met een Realtime Database en anoniem aanmelden.
+2. Plak de inhoud van `database.rules.json` bij de regels van de database.
+3. Zet de gegevens van je web-app in `src/firebase-config.js`.
+
+De regels zorgen dat alleen de twee spelers in hun partij kunnen zetten, en dat een gespeelde zet vaststaat.
 
 ## Opbouw
 
@@ -56,6 +65,8 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 | `src/rating.js`, `src/medals.js` | Rating en medailles, berekend uit je partijen |
 | `src/pgn.js` | PGN lezen en schrijven |
 | `src/look.js` | Kiezen van bord en stukken |
+| `src/online.js`, `src/room.js` | Online partijen via Firebase |
+| `src/firebase-config.js`, `database.rules.json` | Koppeling met je Firebase-project, en wie wat mag |
 | `src/clock.js` | De schaakklok |
 | `src/ui.js` | Menu, tekenen en klikken |
 | `src/puzzles.js` | De puzzels, uit de open database van Lichess (CC0) |

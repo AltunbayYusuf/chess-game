@@ -10,6 +10,16 @@ export class Clock {
     this.since = 0;
   }
 
+  // Zet de klok gelijk met een partij op de server. since is het moment van de laatste zet.
+  sync(remaining, running, since) {
+    Object.assign(this, { remaining, running, since });
+  }
+
+  // Hoe lang de tijd al op is, of 0.
+  overtime(now) {
+    return this.running ? Math.max(0, now - this.since - this.remaining[this.running]) : 0;
+  }
+
   left(color, now) {
     const used = this.running === color ? now - this.since : 0;
     return Math.max(0, this.remaining[color] - used);

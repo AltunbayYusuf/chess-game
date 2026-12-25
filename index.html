@@ -19,10 +19,12 @@
       <fieldset><legend>Tegenstander</legend>
         <label><input type="radio" name="opponent" value="bot"><span>Tegen de bot</span></label>
         <label><input type="radio" name="opponent" value="friend"><span>Met z’n tweeën</span></label>
+        <label id="online-choice"><input type="radio" name="opponent" value="online"><span>Online</span></label>
       </fieldset>
       <fieldset class="bot-only"><legend>Karakter <small id="style-name"></small></legend><div id="characters"></div></fieldset>
       <fieldset class="bot-only"><legend>Niveau <small id="level-name"></small></legend><div id="levels"></div></fieldset>
-      <fieldset class="bot-only"><legend>Jouw kleur</legend>
+      <p id="name-row"><label for="online-name">Je naam</label><input type="text" id="online-name" maxlength="20" autocomplete="nickname" placeholder="Speler"></p>
+      <fieldset id="color-row"><legend>Jouw kleur</legend>
         <label><input type="radio" name="color" value="w"><span>Wit</span></label>
         <label><input type="radio" name="color" value="b"><span>Zwart</span></label>
         <label><input type="radio" name="color" value="random"><span>Verras me</span></label>
@@ -108,6 +110,7 @@
       <h1 id="status" tabindex="-1">Wit is aan zet</h1>
       <p id="detail"></p>
       <p id="opening" hidden></p>
+      <div id="invite" hidden><input type="text" id="invite-link" aria-label="Link voor je vriend" readonly><button type="button" id="invite-copy">Kopieer link</button></div>
     </header>
     <div id="advantage" role="img" hidden><span></span></div>
     <ol id="moves" aria-label="Zetten" tabindex="0"></ol>
@@ -138,6 +141,14 @@
   <h2 id="question-title"></h2>
   <button type="button" id="yes"></button>
   <button type="button" id="no">Nee, doorspelen</button>
+</dialog>
+<dialog id="join" aria-labelledby="join-title">
+  <form id="join-form" method="dialog">
+    <h2 id="join-title">Je bent uitgenodigd voor een potje schaak</h2>
+    <label for="join-name">Je naam</label>
+    <input type="text" id="join-name" maxlength="20" autocomplete="nickname" placeholder="Speler">
+    <button id="join-go">Doe mee</button>
+  </form>
 </dialog>
 <dialog id="look" aria-labelledby="look-title">
   <h2 id="look-title">Uiterlijk</h2>
