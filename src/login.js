@@ -204,6 +204,9 @@ async function forgetPlayer({ db, ref, get, remove }, uid) {
   const friends = (await get(ref(db, `friends/${uid}`))).val() ?? {};
   await Promise.all(Object.keys(friends).flatMap((id) => [remove(ref(db, `friends/${id}/${uid}`)), remove(ref(db, `asks/${id}/${uid}`)), remove(ref(db, `friends/${uid}/${id}`))]));
   await remove(ref(db, `players/${uid}`));
+  const groups = (await get(ref(db, `groupsOf/${uid}`))).val() ?? {};
+  await Promise.all(Object.keys(groups).map((code) => remove(ref(db, `groups/${code}/members/${uid}`))));
+  await remove(ref(db, `groupsOf/${uid}`));
 }
 
 // Wist het account en alles wat erbij hoort. Geeft false als je daarvoor eerst opnieuw moet inloggen.

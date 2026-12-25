@@ -58,7 +58,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #menu #rule { margin: 0; font-size: 15px; }
 #menu #name-row { margin: 0; }
 #name-row label { display: block; font-weight: 600; color: var(--ink); }
-#name-row input, #invite input, #friend-name, #cup-link, #cup-name { width: 100%; max-width: 260px; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 6px; background: var(--light); color: var(--night); font: 16px/1.4 Figtree, system-ui, sans-serif; }
+#name-row input, #invite input, #friend-name, #cup-link, #cup-name, #group-link, #group-title { width: 100%; max-width: 260px; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 6px; background: var(--light); color: var(--night); font: 16px/1.4 Figtree, system-ui, sans-serif; }
 #invite { display: grid; gap: 8px; margin-top: 12px; }
 #invite input { max-width: none; font-size: 14px; }
 #join { max-width: 420px; }
@@ -114,22 +114,36 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .rows .online strong::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: #6fd08c; }
 .rows .new, .rows .you { box-shadow: inset 0 0 0 2px var(--gold); }
 .rows button { padding: 0 16px; }
-#add-friend { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
-#add-friend label { flex: 1 0 100%; font-weight: 600; }
-#add-friend button, #friends-login, #new-cup, #open-cup, #cup-start, #cup-copy { padding: 0 20px; }
+#add-friend, #new-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+#add-friend label, #new-group label { flex: 1 0 100%; font-weight: 600; }
+#add-friend button, #new-group button, #group-copy, #friends-login, #new-cup, #open-cup, #cup-start, #cup-copy { padding: 0 20px; }
 #friend-message { min-height: 1.5em; margin: 10px 0 0 !important; }
 #ranking-by { justify-content: center; margin: 10px 0 12px; }
 .ranking ol { margin: 0; padding: 0; list-style: none; border-radius: 6px; overflow: hidden; background: var(--panel); text-align: left; }
 .ranking li { display: grid; grid-template-columns: 2em 1fr auto; padding: 10px 16px; font-size: 17px; font-variant-numeric: tabular-nums; }
 .ranking b { color: var(--soft); }
 .ranking .you { background: var(--panel-hover); }
-#friends-back, #cup-back { display: block; margin-inline: auto; }
-#cup-invite { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
+#friends-back, #cup-back, #group-back { display: block; margin-inline: auto; }
+#cup-invite, #group-invite { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
 #cup-invite[hidden] { display: none; }
 #cup-name-row { display: grid; justify-items: center; gap: 4px; }
 #cup-name-row label { font-weight: 600; color: var(--ink); }
 #cup-name-row[hidden] { display: none; }
 #cup-start:disabled { opacity: .5; cursor: default; }
+#group .ranking li { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+#group .ranking b { flex: 0 0 1.2em; }
+.who { flex: 1; display: grid; }
+.who small { font-size: 14px; color: var(--soft); }
+#group .ranking button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--gold); color: var(--night); font: 600 15px/1.2 Figtree, system-ui, sans-serif; cursor: pointer; }
+#group .hint { margin-top: 12px; }
+.wide { overflow-x: auto; border-radius: 6px; background: var(--panel); }
+.wide table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+.wide :is(th, td) { padding: 10px 12px; font-weight: 600; }
+.wide tbody th { position: sticky; left: 0; background: var(--panel); text-align: left; }
+.wide thead th { color: var(--soft); }
+.wide .self { background: var(--panel-hover); }
+.wide .ahead { color: var(--gold); }
+.wide .behind { color: var(--soft); }
 #cup .winner { font: 600 26px/1.25 Fraunces, Georgia, serif; color: var(--gold); }
 #phrases { display: flex; flex-wrap: wrap; gap: 6px; }
 #phrases[hidden] { display: none; }
@@ -157,7 +171,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #levels-map .piece { width: 52px; height: 52px; }
 #puzzles-back, #games-back { margin-top: 24px; padding: 0 24px; }
 
-#games, #practice, #profile, #friends, #cup { max-width: 760px; margin: auto; padding: 32px 16px 40px; text-align: center; }
+#games, #practice, #profile, #friends, #cup, #group { max-width: 760px; margin: auto; padding: 32px 16px 40px; text-align: center; }
 #stats { margin: 20px 0; color: var(--soft); font-size: 18px; }
 #stats table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 6px; overflow: hidden; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
 #stats :is(th, td) { padding: 9px 12px; text-align: right; font-weight: 400; }
@@ -174,12 +188,12 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #games-list small { grid-column: 2; font-size: 14px; color: var(--soft); }
 #games-list small:last-child { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 
-#games h1, #practice h1, #profile h1, #friends h1, #cup h1 { margin-bottom: 18px; }
+#games h1, #practice h1, #profile h1, #friends h1, #cup h1, #group h1 { margin-bottom: 18px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 18px; }
 .actions button, #start-race, #start-mistakes { padding: 0 20px; }
-#practice h2, #profile h2, #friends h2, #cup h2 { margin: 32px 0 6px; font: 600 26px/1.2 Fraunces, Georgia, serif; }
+#practice h2, #profile h2, #friends h2, #cup h2, #group h2 { margin: 32px 0 6px; font: 600 26px/1.2 Fraunces, Georgia, serif; }
 #practice h3 { margin: 16px 0 8px; font: 600 16px/1.4 Figtree, system-ui, sans-serif; color: var(--soft); }
-#practice p, #profile p, #friends p, #cup p { margin: 0 0 14px; color: var(--soft); }
+#practice p, #profile p, #friends p, #cup p, #group p { margin: 0 0 14px; color: var(--soft); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .pair section { display: flex; flex-direction: column; align-items: center; padding: 18px; border-radius: 6px; background: var(--panel); }
 #practice .pair h2 { margin-top: 0; }
@@ -195,7 +209,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #week li { padding: 7px 0; font-size: 17px; line-height: 1.45; }
 .cards em, #medals em { font-size: 14px; font-style: normal; font-weight: 600; color: var(--gold); }
 .cards .done, #medals .done { box-shadow: inset 0 0 0 2px var(--gold); }
-#practice-back, #profile-back, #friends-back, #cup-back, #cup-quit { margin-top: 28px; padding: 0 24px; }
+#practice-back, #profile-back, #friends-back, #cup-back, #cup-quit, #group-back, #group-quit { margin-top: 28px; padding: 0 24px; }
 
 .rating strong { display: block; font: 600 56px/1.1 Fraunces, Georgia, serif; color: var(--ink); }
 #chart { position: relative; padding: 8px; border-radius: 6px; background: var(--panel); touch-action: pan-y; }
@@ -354,7 +368,7 @@ header p { margin: 8px 0 0; color: var(--soft); }
 nav { display: flex; flex-wrap: wrap; gap: 8px; }
 nav button { flex: 1 1 calc(50% - 4px); padding: 4px 8px; }
 nav #next, nav #review, nav #to-menu { flex-basis: 100%; }
-nav button, #resume, #install, #to-account, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #friends-back, #cup-back, #cup-quit, #cup-start, #cup-copy, #new-cup, #open-cup, #friends-login, #add-friend button, .rows button, #phrases button, #challenge button, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
+nav button, #resume, #install, #to-account, #extras button, #puzzles-back, #games-back, #practice-back, #profile-back, #friends-back, #cup-back, #cup-quit, #cup-start, #cup-copy, #group-back, #group-quit, #group-copy, #new-group button, #new-cup, #open-cup, #friends-login, #add-friend button, .rows button, #phrases button, #challenge button, #invite-copy, .actions button, #start-race, #start-mistakes, dialog button {
   min-height: 44px;
   border: 0;
   border-radius: 6px;
@@ -365,10 +379,10 @@ nav button, #resume, #install, #to-account, #extras button, #puzzles-back, #game
 }
 nav button:hover:not(:disabled), #to-account:hover { background: var(--panel-hover); }
 nav button:disabled, .actions button:disabled, .pair button:disabled { opacity: .5; cursor: default; }
-nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close, #google, #email-login, #join-go, #invite-copy, #cup-copy, #friends-back, #cup-back, #cup-start, #friends-login, #add-friend button, .rows .gold, #challenge-yes { background: var(--gold); color: var(--night); }
+nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #practice-back, #profile-back, #start-race, #start-mistakes, #question #yes, #pgn-read, #pgn-copy, #look .close, #google, #email-login, #join-go, #invite-copy, #cup-copy, #group-copy, #group-back, #group-yes, #new-group button, #friends-back, #cup-back, #cup-start, #friends-login, #add-friend button, .rows .gold, #challenge-yes { background: var(--gold); color: var(--night); }
 nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
 nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #practice-back:hover, #profile-back:hover, #start-race:hover, #start-mistakes:hover:not(:disabled), #question #yes:hover, #pgn-read:hover, #pgn-copy:hover, #look .close:hover { background: #ffe58a; }
-nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, :is(#friends, #cup, #phrases, #challenge) button:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, :is(#friends, #cup, #group, #phrases, #challenge) button:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 dialog { color-scheme: light; border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }

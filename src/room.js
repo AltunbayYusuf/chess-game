@@ -36,6 +36,7 @@ export function readRoom(data, uid) {
   const say = (side) => (PHRASES[data.say?.[side]?.text] ? { text: PHRASES[data.say[side].text], at: data.say[side].at } : null);
   return {
     you,
+    ids: { w: data.w ?? null, b: data.b ?? null },
     full: Boolean(data.w && data.b),
     fen: data.fen ?? START_FEN,
     variant: data.variant,

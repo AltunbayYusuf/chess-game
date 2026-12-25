@@ -131,6 +131,47 @@
         "$other": { ".validate": false }
       }
     },
+    "groups": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.provider !== 'anonymous' && !data.exists() && $code.matches(/^[a-z0-9]{10}$/)",
+        ".validate": "newData.hasChildren(['name', 'owner', 'created']) && (data.exists() || (newData.hasChild('members') && !newData.hasChild('games')))",
+        "created": { ".validate": "newData.val() === now" },
+        "owner": { ".validate": "newData.val() === auth.uid" },
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.provider !== 'anonymous' && data.parent().parent().child('owner').exists() && (auth.uid === $uid || (!newData.exists() && data.parent().parent().child('owner').val() === auth.uid))",
+            ".validate": "$uid === auth.uid && newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{3,20}$/) && root.child('handles').child(newData.val().toLowerCase()).val() === auth.uid"
+          }
+        },
+        "games": {
+          "$room": {
+            ".write": "auth != null && !data.exists() && newData.exists() && data.parent().parent().child('members').child(auth.uid).exists()",
+            ".validate": "newData.val() === now && data.parent().parent().child('members').child(root.child('rooms').child($room).child('w').val()).exists() && data.parent().parent().child('members').child(root.child('rooms').child($room).child('b').val()).exists()"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "groupsOf": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$code": {
+          ".write": "auth != null && auth.provider !== 'anonymous' && auth.uid === $uid",
+          ".validate": "$code.matches(/^[a-z0-9]{10}$/) && newData.val() === true"
+        }
+      }
+    },
+    "invites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$code": {
+          ".write": "auth != null && auth.provider !== 'anonymous' && ((auth.uid === $uid && !newData.exists()) || (newData.exists() && root.child('friends').child($uid).child(auth.uid).exists() && root.child('groups').child($code).child('members').child(auth.uid).exists()))",
+          ".validate": "newData.isString() && newData.val() === root.child('groups').child($code).child('name').val()"
+        }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",

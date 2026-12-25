@@ -7,8 +7,9 @@ import { DAILY_PUZZLES } from './daily-puzzles.js';
 import { ENDGAMES } from './endgames.js';
 import { START_FEN, applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, opponent, premoveTargets, squareIndex, squareName, toFen, toSan } from './engine.js';
 import { getFire, hasServer } from './firebase.js';
-import { cupHtml, friendsHtml, rankingHtml } from './friends-view.js';
+import { cupHtml, friendsHtml, groupHtml, groupPeopleHtml, groupsHtml, rankingHtml } from './friends-view.js';
 import { Game } from './game.js';
+import { groupTable, roomResult } from './group.js';
 import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-view.js';
 import { loadGames, saveGame, saveGames, syncGames } from './history.js';
 import { getOwner, loadLocal, saveLocal, settled } from './account.js';
@@ -27,7 +28,7 @@ import { dayName, dayNumber, loadAccountDays, loadAccountReached, loadDays, load
 import { PUZZLES, THEMES } from './puzzles.js';
 import { RACE_PUZZLES } from './race-puzzles.js';
 import { ratingHistory } from './rating.js';
-import { PHRASES, roomClock, validCode } from './room.js';
+import { PHRASES, readRoom, roomClock, roomMoves, validCode } from './room.js';
 import { LABELS, accuracy, judge, winChance } from './review.js';
 import { paintSky } from './sky.js';
 import { buzz, loadSounds, playSound, soundFor } from './sound.js';
@@ -831,11 +832,11 @@ $('new').addEventListener('click', (event) => {
 });
 
 // Waar de gele knop naartoe gaat.
-const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen', friends: 'Naar vrienden', cup: 'Naar het toernooi' };
+const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen', friends: 'Naar vrienden', cup: 'Naar het toernooi', group: 'Naar de groep' };
 const backView = () => {
-  if (review) return 'games';
+  if (review) return review.record.group ? 'group' : 'games';
   if (drill) return 'practice';
-  if (online?.watching) return online.cup ? 'cup' : 'friends';
+  if (online?.watching) return online.cup ? 'cup' : online.group ? 'group' : 'friends';
   if (online?.cup) return 'cup';
   return puzzle ? { level: 'puzzles', day: 'menu' }[puzzle.kind] ?? 'practice' : 'menu';
 };
@@ -1132,6 +1133,7 @@ function openRoom(room, extra = {}) {
       if (parked) toast('Je tegenstander is er!');
     }
     if (online === match) applyRoom();
+    if (state.full && match.you) clan?.record(room.code, state.ids[opponent(match.you)]);
     shareCard();
   });
 }
@@ -1636,9 +1638,11 @@ function startFriends() {
   import('./friends.js').then(({ openFriends }) => openFriends(getOwner()?.name ?? '', (now) => {
     people = now;
     renderFriends();
+    renderGroup();
     renderChallenge();
   })).then((opened) => {
     circle = opened;
+    if (opened) startGroups(opened.name);
     friendsNote = opened ? '' : 'Kies eerst een gebruikersnaam. Daarmee kunnen je vrienden je vinden.';
     shareCard();
     renderFriends();
@@ -1665,11 +1669,11 @@ function shareCard() {
 function renderFriends() {
   const { friends, asks, challenges } = people;
   const here = friends.filter((f) => f.online).length;
-  const news = asks.length + challenges.length;
+  const news = asks.length + challenges.length + clans.invites.length;
   $('to-friends').querySelector('small').textContent = news ? `${news} ${news === 1 ? 'nieuw bericht' : 'nieuwe berichten'}` : here ? `${here} online` : 'Speel samen';
   if ($('friends').hidden) return;
   const owner = getOwner();
-  $('friends-note').textContent = !owner ? 'Log in om vrienden toe te voegen. Dan zie je wie online is en daag je ze met één klik uit.' : friendsNote || (circle ? `Je vrienden vinden je als ${circle.name}.` : 'Je vrienden worden geladen.');
+  $('friends-note').textContent = !owner ? groupLink ? 'Log in of maak een account met een gebruikersnaam. Daarna kun je meedoen met de groep.' : 'Log in om vrienden toe te voegen. Dan zie je wie online is en daag je ze met één klik uit.' : friendsNote || (circle ? `Je vrienden vinden je als ${circle.name}.` : 'Je vrienden worden geladen.');
   $('friends-login').hidden = Boolean(owner) && !friendsNote.startsWith('Kies eerst');
   $('friends-login').textContent = owner ? 'Kies een gebruikersnaam' : 'Inloggen';
   $('friends-body').hidden = !circle;
@@ -1678,6 +1682,7 @@ function renderFriends() {
   // Niet hertekenen zonder verschil, anders raakt een knop zijn focus kwijt.
   const list = friendsHtml(people);
   if ($('friends-list').dataset.shown !== list) $('friends-list').innerHTML = $('friends-list').dataset.shown = list;
+  $('groups-list').innerHTML = groupsHtml(clans);
   $('ranking').innerHTML = rankingHtml([{ ...yourCard(), name: circle.name, you: true }, ...friends.filter((f) => f.mutual)], ranking);
 }
 
@@ -1714,6 +1719,168 @@ $('time-choices').addEventListener('click', (event) => {
   if (chosen === undefined) return;
   $('time').close();
   onTime(Number(chosen));
+});
+
+// Groepen
+let clan = null; // de verbinding uit groups.js
+let clans = { groups: [], invites: [] };
+let groupCode = null; // de groep die je bekijkt
+const MAX_GROUPS = 10;
+let groupResults = { results: [], playing: [] };
+let askedAlong = new Set();
+
+function startGroups(name) {
+  import('./groups.js').then(({ openGroups }) => openGroups(name, (now) => {
+    clans = now;
+    renderFriends();
+    renderGroup();
+  })).then(async (opened) => {
+    clan = opened;
+    if (groupLink) await joinByLink(groupLink);
+  }).catch(groupTrouble);
+}
+const groupTrouble = (error) => toast(isDenied(error) ? NOT_YET : 'Geen verbinding met de server. Probeer het zo nog eens.');
+
+async function joinByLink(code) {
+  if (clans.groups.some((g) => g.code === code)) {
+    openGroup(code);
+    return;
+  }
+  const title = await clan.peek(code);
+  if (!title) {
+    toast('Deze groep bestaat niet meer.');
+    return;
+  }
+  $('group-question').textContent = `Wil je meedoen met ${title}?`;
+  $('group-join').showModal();
+}
+function openGroup(code) {
+  groupCode = code;
+  groupResults = { results: [], playing: [] };
+  askedAlong = new Set();
+  $('group-note').textContent = '';
+  $('group-link').value = `${location.origin}${location.pathname}?groep=${code}`;
+  show('group');
+}
+
+async function renderGroup() {
+  if ($('group').hidden || !clan) return;
+  const group = clans.groups.find((g) => g.code === groupCode);
+  if (!group) return;
+  const draw = () => {
+    const { friends } = people;
+    $('group-name').textContent = group.name;
+    $('group-body').innerHTML = groupHtml({
+      members: group.members, uid: clan.uid, table: groupTable(group.members, groupResults.results), ...groupResults,
+      online: friends.filter((f) => f.online && !f.room).map((f) => f.id),
+    });
+    $('group-people').innerHTML = groupPeopleHtml({ members: group.members, uid: clan.uid, owner: group.owner, friends, invited: askedAlong });
+  };
+  draw();
+  try {
+    const results = await clan.results(group.games);
+    if (groupCode !== group.code || $('group').hidden) return;
+    groupResults = results;
+    draw();
+  } catch (error) {
+    groupTrouble(error);
+  }
+}
+
+// Kijkt een partij uit de groep na, ook als je er zelf niet in speelde.
+async function replay(room) {
+  const data = await clan.game(room);
+  const result = roomResult(data);
+  if (!result) return;
+  const { state, moves } = { state: readRoom(data, clan.uid), moves: roomMoves(data) };
+  const { members } = clans.groups.find((g) => g.code === groupCode);
+  openReview({
+    id: `room-${room}`, at: moves.at(-1).at, moves: moves.map((m) => m.id).join(' '), ending: state.ending,
+    reason: result.reason, winner: result.winner, minutes: state.minutes, increment: state.increment, bot: null,
+    ...(state.fen === START_FEN ? {} : { fen: state.fen }), ...(state.variant === 'standard' ? {} : { variant: state.variant }),
+    online: true, you: state.you, names: { w: members[data.w] ?? state.names.w, b: members[data.b] ?? state.names.b }, group: true,
+  });
+}
+
+$('new-group').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const title = $('group-title').value.trim();
+  if (!title || !clan) return;
+  if (clans.groups.length >= MAX_GROUPS) {
+    toast('Je zit al in 10 groepen. Verlaat er eerst een.');
+    return;
+  }
+  try {
+    const code = await clan.create(title);
+    $('group-title').value = '';
+    openGroup(code);
+  } catch (error) {
+    groupTrouble(error);
+  }
+});
+$('groups-list').addEventListener('click', async ({ target }) => {
+  const { act, id } = target.dataset;
+  try {
+    if (act === 'open') openGroup(id);
+    if (act === 'refuse') await clan.refuse(id);
+    if (act === 'join') {
+      await clan.join(id);
+      openGroup(id);
+    }
+  } catch (error) {
+    groupTrouble(error);
+  }
+});
+$('group').addEventListener('click', async ({ target }) => {
+  const { act, id } = target.dataset;
+  try {
+    if (act === 'challenge') {
+      const { name } = people.friends.find((f) => f.id === id);
+      chooseTime(`Hoe lang wil je tegen ${name} spelen?`, (chosen) => challengeFriend(id, name, chosen));
+    }
+    if (act === 'replay') await replay(id);
+    if (act === 'watch') await watch(id, { group: true });
+    if (act === 'invite') {
+      await clan.invite(groupCode, id);
+      askedAlong.add(id);
+      renderGroup();
+    }
+    if (act === 'expel' && confirmed(target, target, true)) await clan.expel(groupCode, id);
+  } catch (error) {
+    groupTrouble(error);
+  }
+});
+$('group-quit').addEventListener('click', async ({ target }) => {
+  if (!confirmed(target, target, true)) return;
+  try {
+    await clan.quit(groupCode);
+    show('friends');
+  } catch (error) {
+    groupTrouble(error);
+  }
+});
+$('group-back').addEventListener('click', () => show('friends'));
+$('group-copy').addEventListener('click', () => copyLink($('group-link'), 'Link gekopieerd. Stuur hem naar je vrienden.'));
+
+// Wie een link naar een groep opent, logt zo nodig eerst in; daarna komt de vraag alsnog.
+const GROUP_LINK_KEY = 'chess-group-link';
+const groupParam = new URLSearchParams(location.search).get('groep');
+if (groupParam) history.replaceState(null, '', location.pathname);
+if (validCode(groupParam)) saveLocal(GROUP_LINK_KEY, groupParam);
+let groupLink = hasServer && validCode(loadLocal(GROUP_LINK_KEY)) ? loadLocal(GROUP_LINK_KEY) : null;
+$('group-join').addEventListener('close', () => {
+  groupLink = null;
+  saveLocal(GROUP_LINK_KEY, null);
+});
+$('group-yes').addEventListener('click', async () => {
+  const code = groupLink;
+  $('group-join').close();
+  try {
+    await clan.join(code);
+    openGroup(code);
+  } catch (error) {
+    groupTrouble(error);
+  }
 });
 
 async function challengeFriend(id, name, chosen) {
@@ -2314,7 +2481,7 @@ function show(view) {
   document.body.dataset.view = view;
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
-  for (const name of ['friends', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
+  for (const name of ['friends', 'group', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
   $('game').hidden = view !== 'game';
   if (view === 'game') {
     runClock();
@@ -2336,6 +2503,7 @@ function show(view) {
     renderProfile();
     if (view === 'practice') scanGames();
     if (view === 'friends') renderFriends();
+    if (view === 'group') renderGroup();
     if (view !== 'cup') leaveCup();
     renderChallenge();
     shareCard();
@@ -2370,5 +2538,6 @@ addEventListener('resize', () => { clearTimeout(paintTimer); paintTimer = setTim
 show('menu');
 startFriends();
 if (validCode(cupCode) && hasServer) enterCup(cupCode);
+if (validCode(groupParam) && hasServer && !circle) show('friends');
 paint();
 if (!muted) loadSounds().catch(() => {});

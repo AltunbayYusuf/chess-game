@@ -3,7 +3,7 @@
 import { getFire, hasServer } from './firebase.js';
 
 const OWNER_KEY = 'chess-owner'; // van wie de voortgang in deze browser is
-const PROGRESS_KEYS = ['chess-games', 'chess-puzzles', 'chess-daily', 'chess-practice', 'chess-mistakes', 'chess-game', 'chess-online', 'chess-cup'];
+const PROGRESS_KEYS = ['chess-games', 'chess-puzzles', 'chess-daily', 'chess-practice', 'chess-mistakes', 'chess-game', 'chess-online', 'chess-cup', 'chess-group-results'];
 
 let account = null;
 let expired = false;

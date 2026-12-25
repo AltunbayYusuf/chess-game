@@ -53,3 +53,54 @@ export function cupHtml({ cup, uid, rounds, states, table }) {
   return `${winner}<h2>Stand</h2><div class="ranking"><ol>${table.map((r, i) => `<li${r.id === uid ? ' class="you"' : ''}><b>${i + 1}</b><strong>${escapeHtml(r.name)}</strong><span>${points(r.points)} uit ${r.played}</span></li>`).join('')}</ol></div>
     ${rounds.map((games, i) => `<h2>Ronde ${i + 1}</h2><ul class="rows">${games.map(row).join('')}</ul>`).join('')}`;
 }
+
+export function groupsHtml({ groups, invites }) {
+  return [
+    ...invites.map((g) => `<li class="new"><strong>${escapeHtml(g.name)}</strong><span>nodigt je uit</span>${button('join', g.code, 'Doe mee', 'gold')}${button('refuse', g.code, 'Nee')}</li>`),
+    ...groups.map((g) => {
+      const count = Object.keys(g.members).length;
+      return `<li><strong>${escapeHtml(g.name)}</strong><span>${count === 1 ? 'alleen jij' : `${count} leden`}</span>${button('open', g.code, 'Bekijk', 'gold')}</li>`;
+    }),
+  ].join('');
+}
+
+const REASONS = { checkmate: 'schaakmat', resign: 'opgegeven', timeout: 'tijd op', threeChecks: 'drie keer schaak' };
+const day = new Intl.DateTimeFormat('nl', { day: 'numeric', month: 'short' });
+
+// table komt uit group.js; results zijn de partijen, oudste eerst; online zijn je vrienden die er nu zijn.
+export function groupHtml({ members, uid, table: { rows, duels }, results, playing, online }) {
+  const name = (id) => escapeHtml(members[id] ?? 'Oud-lid');
+  const ranking = rows.map((r, i) => `<li${r.id === uid ? ' class="you"' : ''}><b>${r.played ? i + 1 : ''}</b>
+    <span class="who"><strong>${name(r.id)}</strong><small>${r.played ? `${r.win} gewonnen, ${r.draw} remise, ${r.loss} verloren` : 'Nog niet gespeeld'}</small></span>
+    <span>${r.played ? r.rating : ''}</span>${online.includes(r.id) ? button('challenge', r.id, 'Daag uit', 'gold') : ''}</li>`).join('');
+  const busy = playing.map((p) => `<li><strong>${name(p.w)} tegen ${name(p.b)}</strong><span>nu bezig</span>${p.w === uid || p.b === uid ? '' : button('watch', p.room, 'Kijk mee', 'gold')}</li>`).join('');
+  if (!results.length) {
+    return `<h2>Ranglijst</h2><div class="ranking"><ol>${ranking}</ol></div>${busy && `<h2>Partijen</h2><ul class="rows">${busy}</ul>`}
+      <p class="hint">Speel online tegen iemand uit de groep. Elke partij telt vanzelf mee.</p>`;
+  }
+  const cell = (a, b) => {
+    if (a === b) return '<td class="self"></td>';
+    const duel = duels[a]?.[b];
+    if (!duel) return '<td>-</td>';
+    const score = (won) => `${won + Math.floor(duel.draw / 2) || (duel.draw % 2 ? '' : 0)}${duel.draw % 2 ? '½' : ''}`;
+    return `<td class="${duel.win > duel.loss ? 'ahead' : duel.win < duel.loss ? 'behind' : ''}">${score(duel.win)}–${score(duel.loss)}</td>`;
+  };
+  const duelTable = `<div class="wide"><table><thead><tr><td></td>${rows.map((r) => `<th scope="col">${name(r.id)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((a) => `<tr><th scope="row">${name(a.id)}</th>${rows.map((b) => cell(a.id, b.id)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const games = [...results].reverse().slice(0, 30).map((r) => {
+    const [winner, loser] = r.winner === 'b' ? [r.b, r.w] : [r.w, r.b];
+    const text = r.winner ? `${name(winner)} won van ${name(loser)}` : `${name(r.w)} en ${name(r.b)}: remise`;
+    return `<li><strong>${text}</strong><span>${[REASONS[r.reason], day.format(r.at)].filter(Boolean).join(', ')}</span>${button('replay', r.room, 'Kijk terug')}</li>`;
+  }).join('');
+  return `<h2>Ranglijst</h2><div class="ranking"><ol>${ranking}</ol></div>
+    <h2>Onderling</h2><p>Lees per rij: zoveel punten haalde deze speler tegen de speler boven de kolom.</p>${duelTable}
+    <h2>Partijen</h2><ul class="rows">${busy}${games}</ul>`;
+}
+
+// Wie je nog kunt uitnodigen en, voor de maker van de groep, wie je kunt weghalen.
+export function groupPeopleHtml({ members, uid, owner, friends, invited }) {
+  const others = friends.filter((f) => f.mutual && !members[f.id]);
+  const invite = others.map((f) => `<li><strong>${escapeHtml(f.name)}</strong><span></span>${invited.has(f.id) ? '<span>is uitgenodigd</span>' : button('invite', f.id, 'Nodig uit', 'gold')}</li>`);
+  const remove = owner === uid ? Object.entries(members).filter(([id]) => id !== uid).map(([id, name]) => `<li><strong>${escapeHtml(name)}</strong><span>zit in de groep</span>${button('expel', id, 'Haal weg')}</li>`) : [];
+  return [...invite, ...remove].join('');
+}
