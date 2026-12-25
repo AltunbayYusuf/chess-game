@@ -78,7 +78,7 @@ export function inCheck(pos, color = pos.turn) {
 }
 
 // Zetten volgens de loop van elk stuk; de eigen koning kan hierna nog schaak staan.
-function pseudoMoves(pos) {
+export function pseudoMoves(pos) {
   const { board, turn } = pos;
   const moves = [];
   const add = (from, to, extra) => moves.push({ from, to, ...extra });

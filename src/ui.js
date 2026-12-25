@@ -1,5 +1,6 @@
 // Tekent de partij en vertaalt klikken naar zetten. Alle regels zitten in engine.js.
 import { colorOf, inCheck, squareIndex, squareName } from './engine.js';
+import { LEVELS } from './bot.js';
 import { Clock, formatTime } from './clock.js';
 import { Game } from './game.js';
 import { pieceSvg } from './pieces.js';
@@ -18,6 +19,8 @@ const MODES = [
   { minutes: 15, name: 'Rapid', piece: 'q' },
   { minutes: 0, name: 'Zonder klok', piece: 'k' },
 ];
+const SETUP = { opponent: 'bot', level: 'easy', color: 'w' };
+const BOT_PAUSE = 450; // de bot zet nooit sneller dan dit, dat speelt prettiger
 const LOW_TIME = 20_000;
 const DRAWS = {
   stalemate: 'Pat',
@@ -34,6 +37,8 @@ const dialog = $('promotion');
 const saved = load();
 let game = new Game(saved.moves, saved.flagged);
 let minutes = saved.minutes; // 0 = vrij spel, zonder klok
+let bot = saved.bot; // { color, level } of null bij twee spelers
+let setup = saved.setup; // de keuzes in het menu, voor de volgende partij
 let clock = minutes ? new Clock(minutes, saved.remaining) : null;
 let flipped = saved.flipped;
 let muted = saved.muted;
@@ -57,9 +62,11 @@ function load() {
       minutes: MODES.some((m) => m.minutes === data?.minutes) ? data.minutes : 0,
       remaining: data?.remaining ?? null,
       flagged: data?.flagged ?? null,
+      bot: data?.bot && LEVELS[data.bot.level] ? data.bot : null,
+      setup: { ...SETUP, ...data?.setup },
     };
   } catch {
-    return { moves: [], flipped: false, muted: false, minutes: 0, remaining: null, flagged: null };
+    return { moves: [], flipped: false, muted: false, minutes: 0, remaining: null, flagged: null, bot: null, setup: SETUP };
   }
 }
 
@@ -72,14 +79,24 @@ function save() {
       minutes,
       remaining: clock && { w: clock.left('w', Date.now()), b: clock.left('b', Date.now()) },
       flagged: game.flagged,
+      bot,
+      setup,
     }));
   } catch { /* opslag geblokkeerd: spelen kan gewoon door */ }
 }
 
+// Een stuk dat je nu mag oppakken: van wie aan zet is, en niet van de bot.
 function isOwn(sq) {
+  if (botTurn()) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === game.position.turn;
 }
+
+const botTurn = () => Boolean(bot) && game.position.turn === bot.color;
+const playerName = (side) => {
+  if (!bot) return SIDES[side];
+  return side === bot.color ? `Bot (${LEVELS[bot.level].name.toLowerCase()})` : 'Jij';
+};
 
 function render() {
   const { position, lastMove, status } = game;
@@ -113,16 +130,18 @@ function render() {
   renderPlayers();
   $('sound').textContent = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
   $('undo').hidden = Boolean(clock); // met een klok geldt: gezet is gezet
-  $('undo').disabled = game.moves.length === 0;
+  $('undo').disabled = game.moves.length <= (bot?.color === 'w' ? 1 : 0);
   if (!confirmTimer) $('new').textContent = newLabel();
 }
 
 function renderStatus(status, turn) {
   let title = `${SIDES[turn]} is aan zet`;
-  let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : 'Sleep een stuk, of klik erop om te zien waar het heen kan.';
+  if (bot) title = botTurn() ? 'De bot denkt na' : 'Jij bent aan zet';
+  let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : botTurn() ? 'Even geduld.' : 'Sleep een stuk, of klik erop om te zien waar het heen kan.';
   if (clock && !game.moves.length) detail = 'De klok start na de eerste zet van wit.';
   if (status.winner) {
     title = `${SIDES[status.winner]} wint`;
+    if (bot) title = status.winner === bot.color ? 'De bot wint' : 'Jij wint!';
     detail = status.reason === 'timeout' ? `De tijd van ${SIDES[game.flagged].toLowerCase()} is op.` : 'Schaakmat.';
   } else if (status.over) {
     title = 'Remise';
@@ -147,7 +166,7 @@ function renderPlayers() {
   const taken = game.moves.map((m) => m.captured).filter(Boolean)
     .sort((a, b) => VALUES[b.toLowerCase()] - VALUES[a.toLowerCase()]);
   for (const [place, side] of [['top', flipped ? 'w' : 'b'], ['bottom', flipped ? 'b' : 'w']]) {
-    $(place).innerHTML = `<strong>${SIDES[side]}</strong>`
+    $(place).innerHTML = `<strong>${playerName(side)}</strong>`
       + `<span class="captured" aria-label="Geslagen stukken">${taken.filter((p) => colorOf(p) !== side).map(pieceSvg).join('')}</span>`
       + (clock ? `<time data-side="${side}"></time>` : '');
   }
@@ -177,6 +196,7 @@ function checkTime() {
   const side = clock?.running;
   if (!side || clock.left(side, Date.now()) > 0) return false;
   clock.stop(Date.now());
+  cancelBot();
   game.timeOut(side);
   dropPiece();
   dialog.close();
@@ -198,6 +218,7 @@ function play(id) {
   selected = null;
   save();
   render();
+  askBot();
 }
 
 // Speelt de zet als die mag. Bij een promotie volgt eerst de keuze van het stuk.
@@ -282,6 +303,47 @@ board.addEventListener('pointerup', (event) => {
   } else if (pending) render();
 });
 
+// De bot rekent in een worker. Een antwoord op een oude vraag wordt genegeerd,
+// bijvoorbeeld als je intussen een zet terugneemt of naar het menu gaat.
+let worker = null;
+let question = 0;
+
+function cancelBot() {
+  question++;
+  worker?.terminate(); // ook een lopende berekening stopt meteen
+  worker = null;
+}
+
+function askBot() {
+  if (!botTurn() || game.status.over || $('game').hidden) return;
+  const id = ++question;
+  const asked = Date.now();
+  // Met weinig tijd op de klok denkt de bot korter na.
+  const time = clock ? clock.left(bot.color, asked) / 30 : Infinity;
+  const pause = Math.min(BOT_PAUSE, time);
+  const request = { id, moves: game.moves.map((m) => m.id), level: bot.level, time };
+  const answer = (move) => setTimeout(() => {
+    if (id !== question || $('game').hidden) return;
+    play(move);
+    slidePiece(game.lastMove);
+  }, Math.max(0, pause - (Date.now() - asked)));
+
+  // Lukt een worker niet in deze browser, dan rekent de pagina zelf.
+  const onPage = async () => {
+    worker = null;
+    const { chooseMove } = await import('./bot.js');
+    if (id === question) answer(chooseMove(game.positions, bot.level, { time }));
+  };
+  try {
+    worker ??= new Worker(new URL('./bot-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => { if (data.id === id) answer(data.move); };
+    worker.onerror = onPage;
+    worker.postMessage(request);
+  } catch {
+    onPage();
+  }
+}
+
 function dropPiece() {
   press?.lifted?.remove();
   press = null;
@@ -293,18 +355,30 @@ board.addEventListener('pointercancel', (event) => {
   render();
 });
 
+// Laat het stuk op een veld aankomen vanaf een andere plek op het scherm.
+function slideInto(sq, dx, dy, duration) {
+  const button = squares[atPlace(sq)];
+  const piece = button.querySelector('.piece');
+  if (!piece || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  button.style.zIndex = 2;
+  piece.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+    { duration, easing: 'ease-out' },
+  ).finished.catch(() => {}).then(() => { button.style.zIndex = ''; });
+}
+
 // Een ongeldige zet: het stuk glijdt terug naar zijn eigen veld.
 function slideBack(sq, x, y) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const button = squares[atPlace(sq)];
-  const box = button.getBoundingClientRect();
-  const dx = x - (box.left + box.width / 2);
-  const dy = y - (box.top + box.height / 2);
-  button.style.zIndex = 2;
-  button.querySelector('.piece').animate(
-    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-    { duration: 160, easing: 'ease-out' },
-  ).finished.catch(() => {}).then(() => { button.style.zIndex = ''; });
+  const box = squares[atPlace(sq)].getBoundingClientRect();
+  slideInto(sq, x - (box.left + box.width / 2), y - (box.top + box.height / 2), 160);
+}
+
+// De zet van de bot: het stuk glijdt van het oude naar het nieuwe veld.
+function slidePiece(move) {
+  if (!move) return;
+  const from = squares[atPlace(move.from)].getBoundingClientRect();
+  const to = squares[atPlace(move.to)].getBoundingClientRect();
+  slideInto(move.to, from.left - to.left, from.top - to.top, 200);
 }
 
 function askPromotion(id) {
@@ -325,7 +399,15 @@ $('choices').addEventListener('click', (event) => {
 
 dialog.addEventListener('close', () => { pending = null; });
 
-$('undo').addEventListener('click', () => { game.undo(); selected = null; save(); render(); });
+$('undo').addEventListener('click', () => {
+  cancelBot();
+  game.undo();
+  while (botTurn() && game.moves.length) game.undo(); // ook jouw eigen zet terug
+  selected = null;
+  save();
+  render();
+  askBot();
+});
 $('flip').addEventListener('click', () => { flipped = !flipped; save(); render(); });
 
 $('sound').addEventListener('click', () => {
@@ -355,17 +437,20 @@ function confirmed(button, label) {
   return false;
 }
 
-function startGame(chosen) {
+function startGame(chosen, opponent) {
+  cancelBot();
   game = new Game();
   minutes = chosen;
+  bot = opponent;
   clock = minutes ? new Clock(minutes) : null;
+  flipped = bot?.color === 'w'; // je eigen stukken staan onderaan
   selected = null;
   save();
   show('game');
 }
 
 $('new').addEventListener('click', (event) => {
-  if (confirmed(event.currentTarget, event.currentTarget)) startGame(minutes);
+  if (confirmed(event.currentTarget, event.currentTarget)) startGame(minutes, bot);
 });
 $('to-menu').addEventListener('click', () => show('menu'));
 
@@ -375,9 +460,34 @@ $('modes').innerHTML = MODES.map((m) => `<button type="button" id="mode-${m.minu
   ${pieceSvg(m.piece.toUpperCase())}<strong>${m.minutes ? `${m.minutes} min` : 'Vrij spel'}</strong><small>${m.name}</small>
 </button>`).join('');
 
+// Tegenstander, niveau en kleur. De keuze wordt onthouden.
+const form = $('setup');
+$('levels').innerHTML = Object.entries(LEVELS).map(([id, { name }]) =>
+  `<label><input type="radio" name="level" value="${id}"><span>${name}</span></label>`).join('');
+
+function chosenBot() {
+  if (setup.opponent !== 'bot') return null;
+  const mine = setup.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : setup.color;
+  return { color: mine === 'w' ? 'b' : 'w', level: setup.level };
+}
+
+function renderSetup() {
+  for (const [name, value] of Object.entries(setup)) {
+    const input = [...form.elements].find((e) => e.name === name && e.value === value);
+    if (input) input.checked = true;
+  }
+  $('bot-setup').hidden = setup.opponent !== 'bot';
+}
+form.addEventListener('change', () => {
+  setup = { ...setup, ...Object.fromEntries(new FormData(form)) };
+  save();
+  renderSetup();
+});
+renderSetup();
+
 $('modes').addEventListener('click', (event) => {
   const button = event.target.closest('button');
-  if (button && confirmed(button, button.querySelector('small'))) startGame(Number(button.dataset.minutes));
+  if (button && confirmed(button, button.querySelector('small'))) startGame(Number(button.dataset.minutes), chosenBot());
 });
 $('resume').addEventListener('click', () => show('game'));
 
@@ -393,13 +503,15 @@ function show(view) {
     runClock();
     render();
     $('status').focus({ preventScroll: true });
+    askBot();
   } else {
+    cancelBot();
     dropPiece();
     selected = null;
     clock?.stop(Date.now());
     save();
     $('resume').hidden = !inProgress();
-    $('resume').textContent = `Ga verder met je partij (${modeText({ minutes })})`;
+    $('resume').textContent = `Ga verder met je partij (${bot ? 'tegen de bot, ' : ''}${modeText({ minutes })})`;
   }
   scrollTo(0, 0);
 }
