@@ -6,9 +6,9 @@ const button = (act, id, text, kind = '') => `<button type="button" data-act="${
 export function friendsHtml({ friends, asks, challenges }) {
   const invites = challenges.map((c) => {
     const name = escapeHtml(friends.find((f) => f.id === c.id)?.name ?? 'Een vriend');
-    return `<li class="new"><strong>${name}</strong><span>daagt je uit: ${timeText(c.minutes, c.increment)}</span>${button('accept', c.id, 'Speel', 'gold')}${button('decline', c.id, 'Nu niet')}</li>`;
+    return `<li class="new"><strong>${name}</strong><span>daagt je uit: ${timeText(c.minutes, c.increment)}</span>${button('accept', c.id, 'Speel', 'gold')}${button('decline', c.id, 'Nu niet', 'no')}</li>`;
   });
-  const requests = asks.map((a) => `<li class="new"><strong>${escapeHtml(a.name)}</strong><span>wil vrienden worden</span>${button('befriend', a.id, 'Ja, leuk', 'gold')}${button('refuse', a.id, 'Nee')}</li>`);
+  const requests = asks.map((a) => `<li class="new"><strong>${escapeHtml(a.name)}</strong><span>wil vrienden worden</span>${button('befriend', a.id, 'Ja, leuk', 'gold')}${button('refuse', a.id, 'Nee', 'no')}</li>`);
   const rank = (f) => (f.online ? 0 : f.mutual ? 1 : 2);
   const rows = [...friends].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((f) => {
     const state = !f.mutual ? 'heeft nog niet geantwoord' : f.online ? (f.room ? 'speelt een partij' : 'is online') : 'is niet online';
@@ -56,7 +56,7 @@ export function cupHtml({ cup, uid, rounds, states, table }) {
 
 export function groupsHtml({ groups, invites }) {
   return [
-    ...invites.map((g) => `<li class="new"><strong>${escapeHtml(g.name)}</strong><span>nodigt je uit</span>${button('join', g.code, 'Doe mee', 'gold')}${button('refuse', g.code, 'Nee')}</li>`),
+    ...invites.map((g) => `<li class="new"><strong>${escapeHtml(g.name)}</strong><span>nodigt je uit</span>${button('join', g.code, 'Doe mee', 'gold')}${button('refuse', g.code, 'Nee', 'no')}</li>`),
     ...groups.map((g) => {
       const count = Object.keys(g.members).length;
       return `<li><strong>${escapeHtml(g.name)}</strong><span>${count === 1 ? 'alleen jij' : `${count} leden`}</span>${button('open', g.code, 'Bekijk', 'gold')}</li>`;

@@ -583,3 +583,6 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #modes .piece { transition: none; }
 }
 dialog button:disabled { opacity: .55; cursor: default; }
+/* Rood betekent: ik doe niet mee. */
+:is(dialog, #challenge, .rows) button.no { background: #c62f34; color: #fff; }
+:is(dialog, #challenge, .rows) button.no:hover { background: #a92328; }

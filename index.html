@@ -14,7 +14,7 @@
 <script>
 // GitHub laat browsers elk bestand 10 minuten bewaren. Met de versie in elk adres horen de
 // bestanden altijd bij elkaar, ook vlak na een wijziging. Bijwerken met `npm run stamp`.
-const VERSION = 'e47258a1f6', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
+const VERSION = 'd32d7793e8', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
 const suffix = location.hostname.endsWith('.github.io') ? `?v=${VERSION}` : '';
 if (suffix) {
   const imports = Object.fromEntries(FILES.split(' ').map((name) => [`./src/${name}.js`, `./src/${name}.js${suffix}`]));
@@ -269,6 +269,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
     <label for="join-name">Je naam</label>
     <input type="text" id="join-name" maxlength="20" autocomplete="nickname" placeholder="Speler">
     <button id="join-go">Doe mee</button>
+    <button type="button" class="close no">Niet meedoen</button>
   </form>
 </dialog>
 <dialog id="look" aria-labelledby="look-title">
@@ -326,7 +327,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
 <dialog id="group-join" aria-labelledby="group-question">
   <h2 id="group-question"></h2>
   <button type="button" id="group-yes">Doe mee</button>
-  <button type="button" class="close">Nee</button>
+  <button type="button" class="close no">Nee</button>
 </dialog>
 <dialog id="time" aria-labelledby="time-title">
   <h2 id="time-title"></h2>
@@ -336,7 +337,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
 <div id="challenge" role="alertdialog" aria-labelledby="challenge-text" hidden>
   <p id="challenge-text"></p>
   <button type="button" id="challenge-yes">Speel</button>
-  <button type="button" id="challenge-no">Nu niet</button>
+  <button type="button" id="challenge-no" class="no">Nu niet</button>
 </div>
 <div id="toast" role="status" hidden></div>
 </body>
