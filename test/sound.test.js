@@ -15,13 +15,13 @@ test('elke soort zet krijgt het juiste geluid', () => {
   assert.equal(soundAfter('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'a7a6', 'e1g1'), 'castle');
 });
 
-test('schaak gaat voor slaan, en schaakmat voor schaak', () => {
+test('schaak gaat voor slaan, en schaakmat klinkt als schaak', () => {
   assert.equal(soundAfter('e2e4', 'f7f6', 'd1h5'), 'check');
   assert.equal(soundAfter('e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f7'), 'check');
-  assert.equal(soundAfter('f2f3', 'e7e5', 'g2g4', 'd8h4'), 'checkmate');
+  assert.equal(soundAfter('f2f3', 'e7e5', 'g2g4', 'd8h4'), 'check');
 });
 
-test('remise klinkt anders dan schaakmat', () => {
+test('remise heeft een eigen geluid', () => {
   const dance = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
   assert.equal(soundAfter(...dance, ...dance), 'draw');
 });

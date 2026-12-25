@@ -1,6 +1,9 @@
 // Geluid van een schaakstuk op een houten tafel, met echte houtopnames (zie sounds/LICENSE.md).
 
-const FILES = [1, 2, 3, 4, 5].map((n) => new URL(`../sounds/place-${n}.wav`, import.meta.url));
+const PLACE_COUNT = 5;
+// Eerst de vijf opnames van een neergezet stuk, als laatste het schaakgeluid.
+const FILES = ['place-1', 'place-2', 'place-3', 'place-4', 'place-5', 'check']
+  .map((name) => new URL(`../sounds/${name}.wav`, import.meta.url));
 
 // Elk geluid is een reeks tikken: wanneer (seconden), hoe hard en op welke snelheid.
 // Sneller klinkt hoger en lichter, trager klinkt lager en zwaarder.
@@ -8,12 +11,8 @@ const SOUNDS = {
   move: [{ delay: 0, volume: 0.8, rate: 1 }],
   capture: [{ delay: 0, volume: 0.45, rate: 1.35 }, { delay: 0.08, volume: 0.9, rate: 0.95 }],
   castle: [{ delay: 0, volume: 0.75, rate: 1 }, { delay: 0.16, volume: 0.7, rate: 1.06 }],
-  // Schaak: het stuk komt neer, daarna twee hoge klopjes als waarschuwing.
-  check: [{ delay: 0, volume: 0.8, rate: 1 }, { delay: 0.15, volume: 0.9, rate: 1.7 },
-    { delay: 0.26, volume: 1, rate: 2.2 }],
-  // Schaakmat: hetzelfde signaal, afgesloten met een zware slag.
-  checkmate: [{ delay: 0, volume: 0.8, rate: 1 }, { delay: 0.15, volume: 0.9, rate: 1.7 },
-    { delay: 0.26, volume: 1, rate: 2.2 }, { delay: 0.5, volume: 1.2, rate: 0.7 }],
+  // Eigen opname: het stuk komt neer, gevolgd door een klop op een houten plank.
+  check: [{ delay: 0, volume: 1, rate: 1, file: PLACE_COUNT }],
   draw: [{ delay: 0, volume: 1, rate: 0.85 }],
 };
 
@@ -33,14 +32,14 @@ export function loadSounds() {
 }
 
 export function soundFor(move, status) {
-  if (status.over) return status.check ? 'checkmate' : 'draw';
-  if (status.check) return 'check';
+  if (status.check) return 'check'; // ook bij schaakmat
+  if (status.over) return 'draw';
   if (move.captured) return 'capture';
   return move.castle ? 'castle' : 'move';
 }
 
 // Nooit twee keer dezelfde opname achter elkaar, anders klinkt het als een machine.
-function nextIndex(count) {
+function nextPlace(count = PLACE_COUNT) {
   last = last < 0
     ? Math.floor(Math.random() * count)
     : (last + 1 + Math.floor(Math.random() * (count - 1))) % count;
@@ -52,11 +51,11 @@ export async function playSound(kind) {
   try {
     context ??= new AudioContext();
     const [buffers] = await Promise.all([loadSounds(), context.resume()]);
-    for (const { delay, volume, rate } of SOUNDS[kind]) {
+    for (const { delay, volume, rate, file } of SOUNDS[kind]) {
       const source = context.createBufferSource();
       const gain = context.createGain();
-      source.buffer = buffers[nextIndex(buffers.length)];
-      source.playbackRate.value = rate * (0.98 + Math.random() * 0.04);
+      source.buffer = buffers[file ?? nextPlace()];
+      source.playbackRate.value = file === undefined ? rate * (0.98 + Math.random() * 0.04) : rate;
       gain.gain.value = volume;
       source.connect(gain).connect(context.destination);
       source.start(context.currentTime + delay);
