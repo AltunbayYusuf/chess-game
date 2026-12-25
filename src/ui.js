@@ -2,7 +2,7 @@
 import { colorOf, inCheck, squareIndex, squareName } from './engine.js';
 import { Game } from './game.js';
 import { pieceSvg } from './pieces.js';
-import { playSound, soundFor } from './sound.js';
+import { loadSounds, playSound, soundFor } from './sound.js';
 
 const STORAGE_KEY = 'chess-game';
 const NAMES = { p: 'pion', n: 'paard', b: 'loper', r: 'toren', q: 'dame', k: 'koning' };
@@ -280,3 +280,4 @@ newButton.addEventListener('click', () => {
 });
 
 render();
+if (!muted) loadSounds().catch(() => {});

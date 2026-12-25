@@ -3,19 +3,19 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const PORT = Number(process.env.PORT) || 3000;
-const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', wav: 'audio/wav' };
 
 createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   // Alleen de bestanden van het spel zelf, dus geen .git of andere mappen.
   const file = path === '/' ? 'index.html' : path.slice(1);
-  if (!/^(index\.html|style\.css|src\/[\w-]+\.js)$/.test(file)) {
+  if (!/^(index\.html|style\.css|src\/[\w-]+\.js|sounds\/[\w-]+\.wav)$/.test(file)) {
     res.writeHead(404).end('Niet gevonden');
     return;
   }
   try {
     const body = await readFile(new URL(file, import.meta.url));
-    res.writeHead(200, { 'Content-Type': `${TYPES[file.split('.').pop()]}; charset=utf-8`, 'Cache-Control': 'no-store' }).end(body);
+    res.writeHead(200, { 'Content-Type': TYPES[file.split('.').pop()], 'Cache-Control': 'no-store' }).end(body);
   } catch {
     res.writeHead(404).end('Niet gevonden');
   }
