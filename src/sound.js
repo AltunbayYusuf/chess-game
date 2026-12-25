@@ -12,7 +12,7 @@ const SOUNDS = {
   capture: [{ delay: 0, volume: 0.45, rate: 1.35 }, { delay: 0.08, volume: 0.9, rate: 0.95 }],
   castle: [{ delay: 0, volume: 0.75, rate: 1 }, { delay: 0.16, volume: 0.7, rate: 1.06 }],
   // Eigen opname: het stuk komt neer, gevolgd door een klop op een houten plank.
-  check: [{ delay: 0, volume: 1, rate: 1, file: PLACE_COUNT }],
+  check: [{ delay: 0, volume: 1.3, rate: 1, file: PLACE_COUNT }],
   draw: [{ delay: 0, volume: 1, rate: 0.85 }],
 };
 
