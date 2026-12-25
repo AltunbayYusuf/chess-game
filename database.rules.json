@@ -15,7 +15,27 @@
             "$other": { ".validate": false }
           }
         },
-        "$name": { ".validate": "$name.matches(/^(puzzles|daily|practice|mistakes)$/) && newData.isString() && newData.val().length <= 500000" }
+        "$name": { ".validate": "$name.matches(/^(puzzles|daily|practice|mistakes|login)$/) && newData.isString() && newData.val().length <= 500000" }
+      }
+    },
+    "names": {
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && auth.token.email === $name + '@speler.schaakspel.firebaseapp.com') || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['owner'])",
+        "owner": { ".validate": "newData.isString() && newData.val().length <= 128 && (!data.exists() || newData.val() === data.val())" },
+        "key": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{8}$/)" },
+        "$other": { ".validate": false }
+      }
+    },
+    "aliases": {
+      "$id": {
+        ".read": "auth != null && auth.uid === $id",
+        ".write": "auth != null && auth.provider !== 'anonymous' && (auth.uid === $id || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['owner', 'email'])",
+        "owner": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "email": { ".validate": "newData.isString() && newData.val().length <= 320" },
+        "$other": { ".validate": false }
       }
     },
     "rooms": {

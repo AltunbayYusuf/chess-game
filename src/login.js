@@ -20,10 +20,34 @@ function emailFor(text) {
   return email;
 }
 
+// Een naam bij een account met e-mail of Google is een tweede, leeg account met hetzelfde wachtwoord.
+// Alleen wie dat wachtwoord kent, komt zo bij het e-mailadres dat erachter zit:
+//   names/<naam>     { owner, key }   van wie de naam is; key staat er na een nieuw wachtwoord
+//   aliases/<id>     { owner, email } alleen te lezen door dat tweede account zelf
+//   users/<id>/login { name, alias }  welke naam jij hebt, om hem later te kunnen loslaten
+const nameAddress = (name, key) => name.toLowerCase() + (key ? `.${key}` : '') + NAME_DOMAIN;
+const fail = (code) => Object.assign(new Error(code), { code });
+const mismatch = (error) => /invalid-credential|wrong-password|user-not-found/.test(error?.code);
+const denied = (error) => /permission.denied/i.test(`${error?.code} ${error?.message}`);
+
+async function readValue({ get, ref }, db, path) {
+  try {
+    return (await get(ref(db, path))).val();
+  } catch (error) {
+    if (denied(error)) return null; // de regels voor namen staan nog niet in Firebase
+    throw error;
+  }
+}
+
 const RECENT = 4 * 60_000; // Firebase laat een account alleen verwijderen als je net bent ingelogd
 
 const MESSAGES = {
   username: 'Een gebruikersnaam heeft 3 tot 20 tekens: letters, cijfers, - en _.',
+  'name-taken': 'Deze gebruikersnaam is al bezet. Kies een andere.',
+  'wrong-name': 'Deze naam of dit wachtwoord klopt niet. Heeft je account een e-mailadres, probeer het dan daarmee.',
+  'old-password': 'Je wachtwoord is veranderd. Log in met je e-mailadres en bewaar daarna je gebruikersnaam opnieuw.',
+  'requires-recent-login': 'Log voor de zekerheid eerst uit en weer in, en probeer het dan opnieuw.',
+  PERMISSION_DENIED: 'De database laat dit nog niet toe. De eigenaar van deze website moet de nieuwste regels in Firebase zetten.',
   'invalid-credential': 'Deze naam of dit wachtwoord klopt niet.',
   'wrong-password': 'Deze naam of dit wachtwoord klopt niet.',
   'user-not-found': 'Deze naam of dit wachtwoord klopt niet.',
@@ -62,8 +86,25 @@ export async function loginWithGoogle() {
 }
 
 export async function logInWith(name, password) {
-  const email = emailFor(name);
-  const { auth, login } = await getFire();
+  let email = emailFor(name);
+  const fire = await getFire();
+  const { auth, login, db, aside } = fire;
+  if (isUsername(email)) {
+    const entry = await readValue(fire, db, `names/${name.toLowerCase()}`);
+    const address = nameAddress(name, entry?.key);
+    const linked = await aside(async (other, otherDb) => {
+      const { user } = await auth.signInWithEmailAndPassword(other, address, password);
+      return readValue(fire, otherDb, `aliases/${user.uid}`);
+    }).catch((error) => { throw mismatch(error) ? fail('wrong-name') : error; });
+    if (entry && !linked) throw fail('wrong-name');
+    email = linked?.email ?? address;
+    try {
+      welcome(await auth.signInWithEmailAndPassword(login, email, password));
+    } catch (error) {
+      throw linked && mismatch(error) ? fail('old-password') : error;
+    }
+    return;
+  }
   welcome(await auth.signInWithEmailAndPassword(login, email, password));
 }
 
@@ -76,12 +117,62 @@ export async function createAccount(name, password) {
   welcome(made);
 }
 
-// Hoe je in het spel heet, als je met Google of e-mail inlogt.
-export async function rename(name) {
-  if (!USERNAME.test(name)) throw Object.assign(new Error('gebruikersnaam'), { code: 'auth/username' });
-  const { auth, login } = await getFire();
-  await auth.updateProfile(login.currentUser, { displayName: name });
-  welcome({ user: login.currentUser });
+// Geeft je account een gebruikersnaam waarmee je ook kunt inloggen.
+export async function chooseName(name, password) {
+  emailFor(name.replace('@', ' ')); // een e-mailadres is hier geen geldige naam
+  const fire = await getFire();
+  const { auth, login, db, ref, set, aside } = fire;
+  const user = login.currentUser;
+  const key = name.toLowerCase();
+
+  // Het wachtwoord moet dat van je account zijn. Met alleen Google heb je er nog geen; dan wordt dit het.
+  const credential = auth.EmailAuthProvider.credential(user.email, password);
+  if (user.providerData.some(({ providerId }) => providerId === 'password')) await auth.reauthenticateWithCredential(user, credential);
+  else await auth.linkWithCredential(user, credential);
+
+  const entry = await readValue(fire, db, `names/${key}`);
+  if (entry && entry.owner !== user.uid) throw fail('name-taken');
+  const before = JSON.parse(await readValue(fire, db, `users/${user.uid}/login`) ?? 'null');
+  const works = entry && await aside((other) => auth.signInWithEmailAndPassword(other, nameAddress(key, entry.key), password)).then(() => true, (error) => {
+    if (mismatch(error)) return false;
+    throw error;
+  });
+  if (!works) {
+    const alias = await aside(async (other, otherDb) => {
+      // Na een nieuw wachtwoord is het oude tweede account onbereikbaar; dan komt er een nieuw.
+      const code = entry ? Math.random().toString(36).slice(2, 10).padEnd(8, '0') : null;
+      const made = await auth.createUserWithEmailAndPassword(other, nameAddress(key, code), password)
+        .catch((error) => { throw error.code === 'auth/email-already-in-use' ? fail('name-taken') : error; });
+      try {
+        await set(ref(otherDb, `aliases/${made.user.uid}`), { owner: user.uid, email: user.email });
+        if (code) await set(ref(db, `names/${key}/key`), code);
+        else await set(ref(otherDb, `names/${key}`), { owner: user.uid });
+      } catch (error) {
+        await auth.deleteUser(made.user).catch(() => {});
+        throw error;
+      }
+      return made.user.uid;
+    });
+    if (before) await releaseName(fire, before, before.name === key ? null : password);
+    await set(ref(db, `users/${user.uid}/login`), JSON.stringify({ name: key, alias }));
+  }
+  await auth.updateProfile(user, { displayName: name });
+  welcome({ user });
+}
+
+// Laat een naam los. Met het wachtwoord erbij kan daarna iemand anders hem kiezen.
+async function releaseName(fire, { name, alias }, password) {
+  const { auth, db, ref, remove, aside } = fire;
+  const entry = await readValue(fire, db, `names/${name}`);
+  await remove(ref(db, `aliases/${alias}`)).catch(() => {});
+  if (password === null) return; // zelfde naam, alleen een nieuw wachtwoord
+  await remove(ref(db, `names/${name}`)).catch(() => {});
+  if (password) {
+    await aside(async (other) => {
+      const { user } = await auth.signInWithEmailAndPassword(other, nameAddress(name, entry?.key), password);
+      await auth.deleteUser(user);
+    }).catch(() => {});
+  }
 }
 
 export async function resetPassword(email) {
@@ -98,9 +189,12 @@ export async function logOut() {
 
 // Wist het account en alles wat erbij hoort. Geeft false als je daarvoor eerst opnieuw moet inloggen.
 export async function removeAccount() {
-  const { auth, login, db, ref, remove } = await getFire();
+  const fire = await getFire();
+  const { auth, login, db, ref, remove } = fire;
   const user = login.currentUser;
   if (Date.now() - Date.parse(user.metadata.lastSignInTime) > RECENT) return false;
+  const named = JSON.parse(await readValue(fire, db, `users/${user.uid}/login`) ?? 'null');
+  if (named) await releaseName(fire, named);
   await remove(ref(db, `users/${user.uid}`));
   await auth.deleteUser(user);
   clearProgress();

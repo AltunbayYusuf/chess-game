@@ -1778,8 +1778,8 @@ $('email-create').addEventListener('click', () => {
 });
 $('rename').addEventListener('submit', (event) => {
   event.preventDefault();
-  accountStep(async ({ rename }) => {
-    await rename($('username').value.trim());
+  accountStep(async ({ chooseName }) => {
+    await chooseName($('username').value.trim(), $('name-password').value);
     // Zo heet je voortaan ook bij online partijen.
     saveLocal(ONLINE_KEY, { code: storedOnline()?.code ?? null, name: getOwner().name });
     return true;

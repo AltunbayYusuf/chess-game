@@ -14,7 +14,16 @@ export function getFire() {
     const login = auth.getAuth(project);
     login.languageCode = 'nl'; // voor de mail bij een vergeten wachtwoord
     await login.authStateReady();
-    return { ...database, db: database.getDatabase(project), auth, login };
+    // Een tweede, tijdelijke aanmelding naast die van jou, bijvoorbeeld om een gebruikersnaam na te kijken.
+    const aside = async (work) => {
+      const extra = app.initializeApp(firebaseConfig, `aside-${Date.now()}`);
+      try {
+        return await work(auth.initializeAuth(extra, { persistence: auth.inMemoryPersistence }), database.getDatabase(extra));
+      } finally {
+        await app.deleteApp(extra).catch(() => {});
+      }
+    };
+    return { ...database, db: database.getDatabase(project), auth, login, aside };
   })();
   connection.catch(() => { connection = null; }); // volgende keer opnieuw proberen
   return connection;
