@@ -32,7 +32,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 | `src/game.js` | Eén partij: zetten, terugnemen, status |
 | `src/clock.js` | De schaakklok |
 | `src/ui.js` | Menu, tekenen en klikken |
-| `src/sky.js` | Schildert de sterrennacht op de achtergrond |
+| `src/sky.js` | Schildert de rustige nachtlucht op de achtergrond |
 | `src/pieces.js` | De tekeningen van de stukken |
 | `src/sound.js` | Kiest en speelt het geluid |
 | `sounds/` | Houtopnames van Kenney (CC0) |

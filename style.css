@@ -17,32 +17,43 @@
 html { background: var(--night); }
 body { margin: 0; color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; }
 #sky { position: fixed; z-index: -2; inset: 0; width: 100%; height: 100%; }
-/* Tijdens het spelen gedimd, zodat het bord en de tekst de aandacht krijgen. */
-body::before { content: ''; position: fixed; z-index: -1; inset: 0; background: var(--night); opacity: 0; transition: opacity .4s; }
-body[data-view=game]::before { opacity: .8; }
+/* Een donkere laag over de geschilderde lucht: alleen een vleugje penseelstreek blijft over. */
+body::before { content: ''; position: fixed; z-index: -1; inset: 0; background: var(--night); opacity: .76; transition: opacity .4s; }
+body[data-view=game]::before { opacity: .88; }
 
 #menu { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; text-align: center; }
 h1 { margin: 0; font: 600 clamp(32px, 4vw, 42px)/1.05 Fraunces, Georgia, serif; outline: none; }
-#menu h1 { font-size: clamp(44px, 9vw, 76px); text-shadow: 0 2px 18px var(--night), 0 0 4px var(--night); }
-#menu p { margin: 6px 0 18px; font-size: 20px; font-weight: 600; text-shadow: 0 1px 8px var(--night), 0 0 3px var(--night); }
+#menu h1 { font-size: clamp(40px, 7vw, 60px); }
+#menu p { margin: 8px 0 24px; font-size: 18px; color: var(--soft); }
 #resume { margin-bottom: 18px; padding: 0 22px; }
-#modes { display: grid; grid-template-columns: repeat(3, minmax(0, 210px)); gap: 14px clamp(8px, 3vw, 32px); }
-#modes button { display: grid; justify-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 16px; }
-#modes svg { width: min(100%, 150px); overflow: visible; }
-#modes strong, #modes small { background: var(--night); padding: 0 12px; }
-#modes strong { padding-top: 4px; border-radius: 10px 10px 0 0; font: 600 20px/1.3 Fraunces, Georgia, serif; }
-#modes small { padding: 2px 12px 6px; border-radius: 10px; font-size: 14px; line-height: 1.3; color: var(--soft); }
-.rings { fill: none; stroke-width: 3.6; stroke-linecap: round; transform-origin: 50px 50px; }
-.rings .gold { stroke: var(--gold); }
-.rings .pale { stroke: #fff3c4; }
-.rings .blue { stroke: #b9d3ea; }
-.core { fill: #ffe58a; stroke: var(--gold); stroke-width: 3; }
-#modes text { font: 600 30px/1 Fraunces, Georgia, serif; text-anchor: middle; fill: var(--night); }
-.moon { fill: var(--night); }
-#modes button:hover .core, #modes button:focus-visible .core { fill: #fffaf0; }
-#modes button:hover .rings { animation: turn 9s linear infinite; }
-#modes button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
-@keyframes turn { to { transform: rotate(1turn); } }
+#modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 600px, 135vh - 270px);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999;
+}
+#modes button {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: var(--light);
+  color: var(--night);
+  font: inherit;
+  cursor: pointer;
+}
+#modes button:nth-child(even) { background: var(--dark); color: #fff; }
+#modes .piece { width: 50%; height: auto; aspect-ratio: 1; filter: drop-shadow(0 2px 1px #060f2955); transition: transform .15s; }
+#modes strong { font: 600 24px/1.2 Fraunces, Georgia, serif; }
+#modes small { font-size: 15px; line-height: 1.3; font-weight: 600; }
+#modes button:hover { background: var(--gold); color: var(--night); }
+#modes button:hover .piece { transform: translateY(-6%) scale(1.1); }
+#modes button:focus-visible { outline: 4px solid var(--night); outline-offset: -6px; }
 
 #game {
   min-height: 100vh;
@@ -172,9 +183,11 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   header p { min-height: 0; }
 }
 @media (max-width: 560px) {
-  #modes { grid-template-columns: repeat(2, minmax(0, 170px)); }
-  #modes svg { width: min(100%, 116px); }
-  #modes small { font-size: 13px; padding-inline: 8px; }
+  /* Twee kolommen: opnieuw kleuren, zodat het een schaakbord blijft. */
+  #modes { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 340px, 66vh - 130px); }
+  #modes button:nth-child(4n + 1), #modes button:nth-child(4n) { background: var(--light); color: var(--night); }
+  #modes button:nth-child(4n + 2), #modes button:nth-child(4n + 3) { background: var(--dark); color: #fff; }
+  #modes button:hover { background: var(--gold); color: var(--night); }
   #game { grid-template-columns: minmax(0, 1fr); }
   .rank, .file { font-size: 10px; }
   .rank { top: 1px; left: 2px; }
@@ -182,5 +195,5 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 }
 @media (prefers-reduced-motion: reduce) {
   body::before { transition: none; }
-  #modes button:hover .rings { animation: none; }
+  #modes .piece { transition: none; }
 }

@@ -11,12 +11,12 @@ const NAMES = { p: 'pion', n: 'paard', b: 'loper', r: 'toren', q: 'dame', k: 'ko
 const SIDES = { w: 'Wit', b: 'Zwart' };
 const VALUES = { q: 9, r: 5, b: 3, n: 3, p: 1 };
 const MODES = [
-  { minutes: 1, name: 'Bullet' },
-  { minutes: 3, name: 'Blitz' },
-  { minutes: 5, name: 'Blitz' },
-  { minutes: 10, name: 'Rapid' },
-  { minutes: 15, name: 'Rapid' },
-  { minutes: 0, name: 'Vrij spel' },
+  { minutes: 1, name: 'Bullet', piece: 'p' },
+  { minutes: 3, name: 'Blitz', piece: 'n' },
+  { minutes: 5, name: 'Blitz', piece: 'b' },
+  { minutes: 10, name: 'Rapid', piece: 'r' },
+  { minutes: 15, name: 'Rapid', piece: 'q' },
+  { minutes: 0, name: 'Zonder klok', piece: 'k' },
 ];
 const LOW_TIME = 20_000;
 const DRAWS = {
@@ -369,16 +369,10 @@ $('new').addEventListener('click', (event) => {
 });
 $('to-menu').addEventListener('click', () => show('menu'));
 
-// Het menu: elke speeltijd is een ster, vrij spel is de maan.
-const modeText = (m) => (m.minutes ? `${m.minutes} ${m.minutes === 1 ? 'minuut' : 'minuten'} per persoon` : 'Zonder klok');
-const RINGS = [[31, 'gold'], [36, 'pale'], [41, 'gold'], [46, 'blue']];
+// Het menu is een stukje schaakbord: elke speeltijd is een veld met een eigen stuk.
+const modeText = (m) => (m.minutes ? `${m.minutes} min per persoon` : 'zonder klok');
 $('modes').innerHTML = MODES.map((m) => `<button type="button" id="mode-${m.minutes}" data-minutes="${m.minutes}">
-  <svg viewBox="0 0 100 100" aria-hidden="true">
-    <g class="rings">${RINGS.map(([r, tint], i) => `<circle class="${tint}" cx="50" cy="50" r="${r}" stroke-dasharray="${9 + i * 2} ${4 + i}"/>`).join('')}</g>
-    <circle class="core" cx="50" cy="50" r="27"/>
-    ${m.minutes ? `<text x="50" y="60">${m.minutes}</text>` : '<path class="moon" d="M57 32a19 19 0 1 0 0 36 21 21 0 0 1 0-36z"/>'}
-  </svg>
-  <strong>${m.name}</strong><small>${modeText(m)}</small>
+  ${pieceSvg(m.piece.toUpperCase())}<strong>${m.minutes ? `${m.minutes} min` : 'Vrij spel'}</strong><small>${m.name}</small>
 </button>`).join('');
 
 $('modes').addEventListener('click', (event) => {
@@ -405,7 +399,7 @@ function show(view) {
     clock?.stop(Date.now());
     save();
     $('resume').hidden = !inProgress();
-    $('resume').textContent = `Ga verder met je partij (${modeText({ minutes }).toLowerCase()})`;
+    $('resume').textContent = `Ga verder met je partij (${modeText({ minutes })})`;
   }
   scrollTo(0, 0);
 }
