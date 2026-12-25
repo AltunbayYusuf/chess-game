@@ -26,9 +26,17 @@ function emailFor(text) {
 //   aliases/<id>     { owner, email } alleen te lezen door dat tweede account zelf
 //   users/<id>/login { name, alias }  welke naam jij hebt, om hem later te kunnen loslaten
 const nameAddress = (name, key) => name.toLowerCase() + (key ? `.${key}` : '') + NAME_DOMAIN;
-const fail = (code) => Object.assign(new Error(code), { code });
+export const fail = (code) => Object.assign(new Error(code), { code });
 const mismatch = (error) => /invalid-credential|wrong-password|user-not-found/.test(error?.code);
 const denied = (error) => /permission.denied/i.test(`${error?.code} ${error?.message}`);
+
+// Je gebruikersnaam in kleine letters, of null als je er nog geen hebt.
+export async function usernameOf(fire) {
+  const user = fire.login.currentUser;
+  if (!user) return null;
+  if (isUsername(user.email)) return user.email.replace(NAME_DOMAIN, '').toLowerCase();
+  return JSON.parse(await readValue(fire, fire.db, `users/${user.uid}/login`) ?? 'null')?.name ?? null;
+}
 
 async function readValue({ get, ref }, db, path) {
   try {
@@ -43,6 +51,9 @@ const RECENT = 4 * 60_000; // Firebase laat een account alleen verwijderen als j
 
 const MESSAGES = {
   username: 'Een gebruikersnaam heeft 3 tot 20 tekens: letters, cijfers, - en _.',
+  'no-player': 'Deze speler is niet gevonden. Je vriend moet een gebruikersnaam hebben en het spel daarna een keer geopend hebben.',
+  'own-name': 'Dat ben je zelf.',
+  'already-friends': 'Jullie zijn al vrienden.',
   'name-taken': 'Deze gebruikersnaam is al bezet. Kies een andere.',
   'wrong-name': 'Deze naam of dit wachtwoord klopt niet. Heeft je account een e-mailadres, probeer het dan daarmee.',
   'old-password': 'Je wachtwoord is veranderd. Log in met je e-mailadres en bewaar daarna je gebruikersnaam opnieuw.',
@@ -166,6 +177,7 @@ async function releaseName(fire, { name, alias }, password) {
   const entry = await readValue(fire, db, `names/${name}`);
   await remove(ref(db, `aliases/${alias}`)).catch(() => {});
   if (password === null) return; // zelfde naam, alleen een nieuw wachtwoord
+  await remove(ref(db, `handles/${name}`)).catch(() => {});
   await remove(ref(db, `names/${name}`)).catch(() => {});
   if (password) {
     await aside(async (other) => {
@@ -187,6 +199,13 @@ export async function logOut() {
   clearProgress();
 }
 
+// Ruimt op wat anderen van je zien, voor je account verdwijnt.
+async function forgetPlayer({ db, ref, get, remove }, uid) {
+  const friends = (await get(ref(db, `friends/${uid}`))).val() ?? {};
+  await Promise.all(Object.keys(friends).flatMap((id) => [remove(ref(db, `friends/${id}/${uid}`)), remove(ref(db, `asks/${id}/${uid}`)), remove(ref(db, `friends/${uid}/${id}`))]));
+  await remove(ref(db, `players/${uid}`));
+}
+
 // Wist het account en alles wat erbij hoort. Geeft false als je daarvoor eerst opnieuw moet inloggen.
 export async function removeAccount() {
   const fire = await getFire();
@@ -194,7 +213,9 @@ export async function removeAccount() {
   const user = login.currentUser;
   if (Date.now() - Date.parse(user.metadata.lastSignInTime) > RECENT) return false;
   const named = JSON.parse(await readValue(fire, db, `users/${user.uid}/login`) ?? 'null');
+  await forgetPlayer(fire, user.uid).catch(() => {}); // ook als de regels voor vrienden er nog niet zijn
   if (named) await releaseName(fire, named);
+  else if (isUsername(user.email)) await remove(ref(db, `handles/${await usernameOf(fire)}`)).catch(() => {});
   await remove(ref(db, `users/${user.uid}`));
   await auth.deleteUser(user);
   clearProgress();

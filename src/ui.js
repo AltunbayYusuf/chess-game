@@ -2,10 +2,12 @@
 import { ADVICE, YOURS, arrowsSvg } from './arrows.js';
 import { CHARACTERS, LEVELS } from './bot.js';
 import { Clock, formatTime } from './clock.js';
+import { MAX_PLAYERS, pairState, schedule, standings } from './cup.js';
 import { DAILY_PUZZLES } from './daily-puzzles.js';
 import { ENDGAMES } from './endgames.js';
 import { START_FEN, applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, opponent, premoveTargets, squareIndex, squareName, toFen, toSan } from './engine.js';
 import { getFire, hasServer } from './firebase.js';
+import { cupHtml, friendsHtml, rankingHtml } from './friends-view.js';
 import { Game } from './game.js';
 import { botName, escapeHtml, gamesHtml, statsHtml, timeText } from './games-view.js';
 import { loadGames, saveGame, saveGames, syncGames } from './history.js';
@@ -25,7 +27,7 @@ import { dayName, dayNumber, loadAccountDays, loadAccountReached, loadDays, load
 import { PUZZLES, THEMES } from './puzzles.js';
 import { RACE_PUZZLES } from './race-puzzles.js';
 import { ratingHistory } from './rating.js';
-import { roomClock, validCode } from './room.js';
+import { PHRASES, roomClock, validCode } from './room.js';
 import { LABELS, accuracy, judge, winChance } from './review.js';
 import { paintSky } from './sky.js';
 import { buzz, loadSounds, playSound, soundFor } from './sound.js';
@@ -46,7 +48,7 @@ const MODES = [
   { minutes: 0, piece: 'k' },
 ];
 const INCREMENTS = [0, 1, 2, 3, 5, 10]; // seconden erbij na elke eigen zet
-const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0, character: 'sam', variant: 'standard', coach: 'off' };
+const SETUP = { opponent: 'bot', level: 3, color: 'w', increment: 0, character: 'sam', variant: 'standard', coach: 'off', rival: 'link' };
 const COACH_TIME = 180; // rekentijd per stelling voor de coach
 const OLD_LEVELS = { easy: 3, medium: 6, hard: 10 }; // van toen er drie niveaus waren
 const BOT_PAUSE = 450; // de bot zet nooit sneller dan dit, dat speelt prettiger
@@ -58,6 +60,7 @@ const SCAN_GAMES = 20; // alleen je nieuwste partijen
 const RACE_TIME = 180_000;
 const RACE_MISSES = 3;
 const ONLINE_KEY = 'chess-online'; // { code, name } van je online partij
+const CUP_KEY = 'chess-cup'; // { code } van je toernooi
 const LATE = 1500; // zoveel vertraging mag de zet van je vriend hebben voordat zijn tijd op is
 const DRAWS = {
   stalemate: 'Pat',
@@ -140,7 +143,7 @@ function load() {
       fen: data?.fen ?? START_FEN,
       variant: VARIANTS[data?.variant] ? data.variant : 'standard',
       undone: Boolean(data?.undone),
-      setup: { ...setup, coach: setup.coach === 'on' ? 'on' : 'off', level: level(setup.level), character: CHARACTERS[setup.character] ? setup.character : 'sam' },
+      setup: { ...setup, rival: setup.rival === 'random' ? 'random' : 'link', coach: setup.coach === 'on' ? 'on' : 'off', level: level(setup.level), character: CHARACTERS[setup.character] ? setup.character : 'sam' },
     };
   } catch {
     return { id: newId(), moves: [], flipped: false, muted: false, minutes: 0, remaining: null, increment: 0, ending: null, bot: null, fen: START_FEN, variant: 'standard', undone: false, setup: SETUP };
@@ -177,7 +180,7 @@ function save() {
 // Een stuk dat je nu mag oppakken: van wie aan zet is. Denkt de bot na, dan mag je met je
 // eigen stukken alvast een zet klaarzetten.
 function isOwn(sq) {
-  if (review || coach?.trying || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
+  if (review || coach?.trying || online?.watching || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === (yourColor() ?? game.position.turn);
 }
@@ -194,6 +197,7 @@ const rivalName = () => online.state.names[opponent(online.you)];
 const playerName = (side) => {
   if (puzzle) return side === puzzle.side ? 'Jij' : 'Tegenstander';
   if (review?.record.names) return escapeHtml(review.record.names[side]);
+  if (!review && online?.watching) return escapeHtml(online.state.names[side]);
   if (!review && online) return side === online.you ? 'Jij' : escapeHtml(rivalName());
   const rival = review ? review.record.bot : bot;
   if (!rival) return SIDES[side];
@@ -258,12 +262,18 @@ function render() {
   $('next').textContent = nextStep()?.text ?? '';
   const playing = !puzzle && !review && !drill;
   $('new').hidden = Boolean(puzzle || review);
-  $('review').hidden = !playing || !status.over || !game.moves.length;
+  $('review').hidden = !playing || online?.watching || !status.over || !game.moves.length;
   $('draw').hidden = $('resign').hidden = !playing || status.over || !game.moves.length;
   $('draw').disabled = (!online && botTurn()) || drawAsked === game.moves.length;
   $('draw').textContent = online && drawOffered() ? 'Remise aannemen' : 'Remise voorstellen';
-  $('invite').hidden = !online || online.state.full || Boolean(puzzle || review || drill);
-  if (online && playing) $('new').hidden = !status.over;
+  $('invite').hidden = !online || online.waiting || online.state.full || Boolean(puzzle || review || drill);
+  if (online && playing) $('new').hidden = !status.over || Boolean(online.watching || online.cup);
+  if (online?.watching) $('draw').hidden = $('resign').hidden = true;
+  const waiting = Boolean(online?.waiting && !online.state.full && playing);
+  if (waiting) $('resign').hidden = false;
+  $('resign').textContent = waiting ? 'Stop met wachten' : 'Opgeven';
+  $('say').hidden = !online || !playing || online.watching || !online.state.full;
+  if ($('say').hidden) showPhrases(false);
   $('previous').hidden = $('following').hidden = $('advantage').hidden = !review;
   if (!review) $('mistake').hidden = true;
   $('pgn').hidden = !review;
@@ -324,14 +334,16 @@ function renderStatus(status, turn) {
   if (checks && !status.over) detail = `Schaak gegeven: ${playerName('w')} ${checks.w}, ${playerName('b')} ${checks.b}. Bij drie heb je gewonnen.`;
   if (!game.moves.length && variant === 'chess960' && !drill) detail = VARIANTS.chess960.rule;
   if (drill && !status.over) detail = `${drill.goal === 'win' ? 'Win dit eindspel.' : 'Houd dit remise.'} ${drill.tip}`;
-  if (online && !online.state.here[opponent(online.you)]) detail = `${rivalName()} is even weg.`;
-  if (online && drawOffered()) detail = `${rivalName()} stelt remise voor.`;
+  if (online?.watching) [title, detail] = [`${online.state.names[turn]} is aan zet`, 'Je kijkt mee met deze partij.'];
+  if (online && !online.watching && !online.state.here[opponent(online.you)]) detail = `${rivalName()} is even weg.`;
+  if (online && !online.watching && drawOffered()) detail = `${rivalName()} stelt remise voor.`;
   if (coach?.trying) [title, detail] = ['Even kijken', 'De coach bekijkt je zet.'];
   if (notice) detail = notice;
-  if (online && !online.state.full) [title, detail] = ['Wacht op je vriend', 'Stuur deze link. Zodra je vriend hem opent, begint de partij.'];
+  if (online && !online.state.full) [title, detail] = online.waiting ?? ['Wacht op je vriend', 'Stuur deze link. Zodra je vriend hem opent, begint de partij.'];
   if (status.over) {
-    [title, detail] = outcome(status, yourColor(), online ? rivalName() : 'De bot');
-    if (online?.state.rematch) detail += ` ${rivalName()} wil nog een keer.`;
+    [title, detail] = outcome(status, yourColor(), online && !online.watching ? rivalName() : 'De bot');
+    if (online?.watching && status.winner) title = `${online.state.names[status.winner]} wint`;
+    if (online?.state.rematch && !online.watching && !online.cup) detail += ` ${rivalName()} wil nog een keer.`;
     if (drill) detail += drillPassed(status) ? ' Eindspel gehaald!' : ` ${drill.goal === 'win' ? 'Je moest winnen' : 'Je moest remise houden'}. Probeer het nog eens.`;
     else if (ratingNote) detail += ` ${ratingNote}`;
   }
@@ -393,6 +405,7 @@ function runClock() {
 function checkTime() {
   const side = clock?.running;
   if (!side || clock.left(side, Date.now()) > 0) return false;
+  if (online?.watching) return false; // dat beslissen de spelers zelf
   if (online && side !== online.you && clock.overtime(Date.now()) < LATE) return false;
   clock.stop(Date.now());
   cancelBot();
@@ -421,7 +434,7 @@ function finishMatch() {
 // dan vervangt de nieuwe afloop de oude.
 function recordGame() {
   const { over, reason, winner } = game.status;
-  if (!over || game.moves.length < 2) return;
+  if (!over || game.moves.length < 2 || online?.watching) return;
   if (drill) {
     if (drillPassed(game.status)) savePractice({ endgames: [drill.id] });
     return;
@@ -774,13 +787,13 @@ const inProgress = () => game.moves.length > 0 && !game.status.over;
 const newLabel = () => (game.status.over ? 'Nog een keer' : 'Opnieuw beginnen');
 let confirmTimer = null;
 let confirmReset = null;
-function confirmed(button, label) {
+function confirmed(button, label, always = false) {
   const again = confirmTimer && confirmReset.button === button;
   if (confirmTimer) {
     clearTimeout(confirmTimer);
     confirmReset();
   }
-  if (again || drill || !inProgress()) return true;
+  if (again || (!always && (drill || !inProgress()))) return true;
   const before = label.textContent;
   label.textContent = 'Zeker? Klik nog eens';
   confirmReset = () => { label.textContent = before; confirmTimer = null; };
@@ -815,13 +828,19 @@ $('new').addEventListener('click', (event) => {
 });
 
 // Waar de gele knop naartoe gaat.
-const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen' };
+const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen', friends: 'Naar vrienden', cup: 'Naar het toernooi' };
 const backView = () => {
   if (review) return 'games';
   if (drill) return 'practice';
+  if (online?.watching) return online.cup ? 'cup' : 'friends';
+  if (online?.cup) return 'cup';
   return puzzle ? { level: 'puzzles', day: 'menu' }[puzzle.kind] ?? 'practice' : 'menu';
 };
-$('to-menu').addEventListener('click', () => show(backView()));
+$('to-menu').addEventListener('click', () => {
+  const view = backView();
+  if (view === 'cup') enterCup(online.cup);
+  else show(view);
+});
 
 // Vraagt om een ja of nee. De bot en de klok lopen intussen gewoon door.
 let onYes = null;
@@ -846,7 +865,22 @@ question.addEventListener('close', () => {
   render();
 });
 
+// Je wacht op iemand, maar wilt toch iets anders doen.
+function stopWaiting(view) {
+  forgetOnline();
+  leaveOnline();
+  game = new Game();
+  clock = null;
+  show(view);
+}
+
 $('resign').addEventListener('click', () => {
+  if (online?.waiting && !online.state.full) {
+    const { cup: code } = online;
+    stopWaiting('menu');
+    if (code) enterCup(code);
+    return;
+  }
   const loser = yourColor() ?? game.position.turn;
   confirmStep(yourColor() ? 'Wil je opgeven?' : `Wil ${SIDES[loser].toLowerCase()} opgeven?`, 'Ja, opgeven', () => {
     game.resign(loser);
@@ -925,15 +959,37 @@ function renderSetup() {
   }
   for (const element of form.querySelectorAll('.bot-only')) element.hidden = setup.opponent !== 'bot';
   $('color-row').hidden = setup.opponent === 'friend';
-  $('name-row').hidden = setup.opponent !== 'online';
+  $('name-row').hidden = $('rival-row').hidden = setup.opponent !== 'online';
+  const anyone = setup.opponent === 'online' && setup.rival === 'random';
+  $('variant-row').hidden = anyone;
+  if (anyone) $('color-row').hidden = true;
+  followQueue(anyone);
   $('level-name').textContent = LEVELS[setup.level].name;
   $('style-name').textContent = CHARACTERS[setup.character].style;
-  $('rule').textContent = VARIANTS[setup.variant].rule ?? '';
+  $('rule').textContent = anyone ? '' : VARIANTS[setup.variant].rule ?? '';
   for (const button of $('modes').children) {
     const chosen = Number(button.dataset.minutes);
     button.querySelector('strong').textContent = !chosen ? 'Vrij spel' : setup.increment ? `${chosen} + ${setup.increment}` : `${chosen} min`;
-    button.querySelector('small').textContent = modeName(chosen, setup.increment);
+    const someone = anyone && seekers.includes(`${chosen}-${chosen ? setup.increment : 0}`);
+    button.querySelector('small').textContent = someone ? 'Er wacht iemand!' : modeName(chosen, setup.increment);
   }
+}
+
+// Wie zoekt er nu een tegenstander? Alleen volgen als je dat zelf ook wilt.
+let seekers = [];
+let queueStop = null;
+function followQueue(wanted) {
+  if (wanted === Boolean(queueStop) || !hasServer) return;
+  if (!wanted) {
+    queueStop.then((stop) => stop?.());
+    queueStop = null;
+    seekers = [];
+    return;
+  }
+  queueStop = import('./online.js').then(({ watchQueue }) => watchQueue((pools) => {
+    seekers = pools;
+    renderSetup();
+  })).catch(() => null);
 }
 form.addEventListener('change', () => {
   const chosen = Object.fromEntries(new FormData(form));
@@ -946,7 +1002,8 @@ renderSetup();
 $('modes').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button || !confirmed(button, button.querySelector('small'))) return;
-  if (setup.opponent === 'online') hostOnline(Number(button.dataset.minutes));
+  if (setup.opponent === 'online' && setup.rival === 'random') seekOnline(Number(button.dataset.minutes));
+  else if (setup.opponent === 'online') hostOnline(Number(button.dataset.minutes));
   else startGame(Number(button.dataset.minutes), setup.increment, chosenBot(), setup.variant);
 });
 $('resume').addEventListener('click', () => (!online && storedOnline()?.code ? enterRoom(storedOnline().code) : show('game')));
@@ -978,15 +1035,19 @@ function toast(text) {
 function leaveOnline() {
   if (!online) return;
   online.room.leave();
+  online.stop?.();
   online = null;
 }
+
+const NOT_YET = 'Dit werkt pas als de nieuwste regels in Firebase staan. Dat doet de eigenaar van deze website.';
+const isDenied = (error) => /permission.denied/i.test(`${error?.code} ${error?.message}`);
 
 // Voert een stap met de server uit en vertelt het als dat niet lukt.
 async function reach(step) {
   try {
     return await step(await import('./online.js'));
-  } catch {
-    toast('Geen verbinding met de server. Probeer het zo nog eens.');
+  } catch (error) {
+    toast(isDenied(error) ? NOT_YET : 'Geen verbinding met de server. Probeer het zo nog eens.');
     return undefined;
   }
 }
@@ -998,9 +1059,16 @@ async function hostOnline(chosen) {
   if (room) openRoom(room);
 }
 
-async function enterRoom(code) {
+async function seekOnline(chosen) {
+  const settings = { fen: START_FEN, variant: 'standard', minutes: chosen, increment: chosen ? setup.increment : 0 };
+  const found = await reach(({ findRival }) => findRival(settings, yourName()));
+  if (!found) return;
+  openRoom(found.room, found.stop ? { stop: found.stop, waiting: ['We zoeken een tegenstander', 'Zodra iemand dezelfde speeltijd kiest, begint de partij. Laat deze pagina open.'] } : {});
+}
+
+async function enterRoom(code, extra) {
   const room = await reach(({ joinRoom }) => joinRoom(code, yourName()));
-  if (room) openRoom(room);
+  if (room) openRoom(room, extra);
   if (room === null) {
     forgetOnline();
     toast('Deze partij is al vol of bestaat niet meer.');
@@ -1019,15 +1087,17 @@ async function rematch() {
 }
 
 // Opent de partij zodra de eerste stand binnen is, en volgt hem daarna.
-function openRoom(room) {
+// extra: { stop, waiting, cup, watching }
+function openRoom(room, extra = {}) {
   closeSide();
-  leaveOnline();
+  if (extra.watching) parked = currentMatch(); // je eigen partij blijft staan
+  else leaveOnline();
   cancelBot();
   let first = true;
   room.listen(room.you, (state) => {
     if (first) {
       first = false;
-      online = { room, state, you: state.you };
+      online = { room, state, you: extra.watching ? null : state.you, ...extra };
       game = new Game([], null, state.fen);
       gameId = `room-${room.code}`;
       ({ variant, minutes, increment } = state);
@@ -1039,15 +1109,49 @@ function openRoom(room) {
       selected = null;
       premove = null;
       clock = minutes ? new Clock(minutes, null, increment * 1000) : null;
-      flipped = state.you === 'b';
-      rememberOnline(room.code);
+      flipped = online.you === 'b';
+      if (!extra.watching) rememberOnline(room.code);
       $('invite-link').value = `${location.origin}${location.pathname}?partij=${room.code}`;
       for (const move of state.moves.slice(0, -1)) game.play(move.id);
       show('game');
     } else if (online?.room !== room && parked?.online?.room !== room) return;
-    (parked?.online ?? online).state = state;
-    if (!parked) applyRoom();
+    const match = online?.room === room ? online : parked.online;
+    hearPhrases(match.state, state, match.you);
+    match.state = state;
+    if (state.full && match.stop) {
+      match.stop();
+      match.stop = null;
+      if (parked) toast('Je tegenstander is er!');
+    }
+    if (online === match) applyRoom();
+    shareCard();
   });
+}
+
+// Berichtjes: vaste zinnen, dus niemand kan iets vervelends typen.
+function hearPhrases(before, now, you) {
+  for (const side of ['w', 'b']) {
+    const said = now.say[side];
+    if (side !== you && said && said.at !== before.say[side]?.at) toast(`${now.names[side]}: ${said.text}`);
+  }
+}
+$('phrases').innerHTML = PHRASES.map((text, i) => `<button type="button" data-phrase="${i}">${text}</button>`).join('');
+function showPhrases(open) {
+  $('phrases').hidden = !open;
+  $('say').setAttribute('aria-expanded', String(open));
+}
+$('say').addEventListener('click', () => showPhrases($('phrases').hidden));
+$('phrases').addEventListener('click', (event) => {
+  const { phrase } = event.target.dataset;
+  if (phrase === undefined || !online) return;
+  showPhrases(false);
+  const text = PHRASES[phrase];
+  online.room.say(Number(phrase)).then(() => toast(`Jij: ${text}`), (error) => toast(isDenied(error) ? NOT_YET : 'Je berichtje kwam niet aan.'));
+});
+
+async function watch(code, extra = {}) {
+  const room = await reach(({ watchRoom }) => watchRoom(code));
+  if (room) openRoom(room, { ...extra, watching: true });
 }
 
 // Brengt het bord bij met wat er op de server staat.
@@ -1102,15 +1206,16 @@ const drawOffered = () => {
   return Boolean(draw) && draw.by !== online.you && draw.ply === game.moves.length;
 };
 
-$('invite-copy').addEventListener('click', async () => {
-  $('invite-link').select();
+async function copyLink(field, done) {
+  field.select();
   try {
-    await navigator.clipboard.writeText($('invite-link').value);
-    toast('Link gekopieerd. Stuur hem naar je vriend.');
+    await navigator.clipboard.writeText(field.value);
+    toast(done);
   } catch {
     toast('De link is geselecteerd. Kopieer hem met Ctrl+C.');
   }
-});
+}
+$('invite-copy').addEventListener('click', () => copyLink($('invite-link'), 'Link gekopieerd. Stuur hem naar je vriend.'));
 
 // Wie op een uitnodiging klikt, vult alleen een naam in.
 const invited = new URLSearchParams(location.search).get('partij');
@@ -1164,6 +1269,7 @@ function closeSide() {
   notice = '';
   reviewThinker.cancel();
   if (!parked) return;
+  if (online?.watching) leaveOnline();
   ({ online, game, gameId, variant, undone, bot, minutes, increment, clock, flipped } = parked);
   parked = null;
   if (online) applyRoom();
@@ -1505,6 +1611,263 @@ $('rating').addEventListener('pointermove', (event) => {
 $('rating').addEventListener('pointerleave', () => {
   if ($('chart')) $('rating').innerHTML = ratingHtml(ratingHistory(games));
 });
+
+// Vrienden
+let circle = null; // de verbinding uit friends.js
+let people = { friends: [], asks: [], challenges: [] };
+let friendsNote = '';
+let lastCard = '';
+let declined = new Set(); // uitdagingen die je al wegklikte
+let ranking = 'rating';
+
+function startFriends() {
+  $('to-friends').hidden = !hasServer;
+  $('open-cup').hidden = !storedCup();
+  renderFriends();
+  if (!hasServer || !getOwner()) return;
+  import('./friends.js').then(({ openFriends }) => openFriends(getOwner()?.name ?? '', (now) => {
+    people = now;
+    renderFriends();
+    renderChallenge();
+  })).then((opened) => {
+    circle = opened;
+    friendsNote = opened ? '' : 'Kies eerst een gebruikersnaam. Daarmee kunnen je vrienden je vinden.';
+    shareCard();
+    renderFriends();
+  }).catch((error) => {
+    friendsNote = isDenied(error) ? NOT_YET : 'Geen verbinding met de server. Herlaad de pagina om het opnieuw te proberen.';
+    renderFriends();
+  });
+}
+
+const playingOnline = () => {
+  const match = online && !online.watching ? online : parked?.online;
+  return match?.state.full && !match.state.ending && !(match === online && game.status.over) && !(match === parked?.online && parked.game.status.over) ? match : null;
+};
+const yourCard = () => ({ rating: Math.max(0, Math.round(ratingHistory(games).at(-1)?.rating ?? 0)), puzzles: reached, room: playingOnline()?.room.code ?? null });
+// Houdt je kaartje bij: je vrienden zien je rating, je puzzels en of je speelt.
+function shareCard() {
+  if (!circle) return;
+  const card = yourCard();
+  if (JSON.stringify(card) === lastCard) return;
+  lastCard = JSON.stringify(card);
+  circle.share(card).catch(() => { lastCard = ''; });
+}
+
+function renderFriends() {
+  const { friends, asks, challenges } = people;
+  const here = friends.filter((f) => f.online).length;
+  const news = asks.length + challenges.length;
+  $('to-friends').querySelector('small').textContent = news ? `${news} ${news === 1 ? 'nieuw bericht' : 'nieuwe berichten'}` : here ? `${here} online` : 'Speel samen';
+  if ($('friends').hidden) return;
+  const owner = getOwner();
+  $('friends-note').textContent = !owner ? 'Log in om vrienden toe te voegen. Dan zie je wie online is en daag je ze met één klik uit.' : friendsNote || (circle ? `Je vrienden vinden je als ${circle.name}.` : 'Je vrienden worden geladen.');
+  $('friends-login').hidden = Boolean(owner) && !friendsNote.startsWith('Kies eerst');
+  $('friends-login').textContent = owner ? 'Kies een gebruikersnaam' : 'Inloggen';
+  $('friends-body').hidden = !circle;
+  $('open-cup').hidden = !storedCup();
+  if (!circle) return;
+  // Niet hertekenen zonder verschil, anders raakt een knop zijn focus kwijt.
+  const list = friendsHtml(people);
+  if ($('friends-list').dataset.shown !== list) $('friends-list').innerHTML = $('friends-list').dataset.shown = list;
+  $('ranking').innerHTML = rankingHtml([{ ...yourCard(), name: circle.name, you: true }, ...friends.filter((f) => f.mutual)], ranking);
+}
+
+function renderChallenge() {
+  const open = people.challenges.find((c) => !declined.has(c.code));
+  const free = !playingOnline() && $('friends').hidden; // daar staat hij al in de lijst
+  $('challenge').hidden = !open || !free;
+  if (!open || !free) return;
+  $('challenge').dataset.id = open.id;
+  const name = people.friends.find((f) => f.id === open.id)?.name ?? 'Een vriend';
+  $('challenge-text').textContent = `${name} daagt je uit: ${timeText(open.minutes, open.increment)}`;
+}
+async function answerChallenge(id, yes) {
+  const challenge = people.challenges.find((c) => c.id === id);
+  if (!challenge) return;
+  declined.add(challenge.code);
+  renderChallenge();
+  if (yes) await enterRoom(challenge.code);
+  circle.answered(id).catch(() => {});
+}
+$('challenge-yes').addEventListener('click', () => answerChallenge($('challenge').dataset.id, true));
+$('challenge-no').addEventListener('click', () => answerChallenge($('challenge').dataset.id, false));
+
+// Vraagt welke speeltijd het wordt en doet er iets mee.
+let onTime = null;
+$('time-choices').innerHTML = MODES.map(({ minutes: chosen }) => `<button type="button" data-minutes="${chosen}">${chosen ? `${chosen} min` : 'Vrij spel'}</button>`).join('');
+function chooseTime(title, action) {
+  $('time-title').textContent = title;
+  onTime = action;
+  $('time').showModal();
+}
+$('time-choices').addEventListener('click', (event) => {
+  const { minutes: chosen } = event.target.dataset;
+  if (chosen === undefined) return;
+  $('time').close();
+  onTime(Number(chosen));
+});
+
+async function challengeFriend(id, name, chosen) {
+  const settings = { fen: START_FEN, variant: 'standard', minutes: chosen, increment: 0 };
+  const room = await reach(({ createRoom }) => createRoom(settings, Math.random() < 0.5 ? 'w' : 'b', circle.name));
+  if (!room) return;
+  let ready = false;
+  const gone = () => {
+    if (!ready || online?.room !== room || online.state.full) return;
+    // Aannemen haalt de uitdaging ook weg; wacht dus even of de vriend binnenkomt.
+    setTimeout(() => {
+      if (online?.room !== room || online.state.full) return;
+      stopWaiting('friends');
+      toast(`${name} kan nu niet spelen.`);
+    }, 1500);
+  };
+  try {
+    const stop = await circle.challenge(id, { code: room.code, minutes: chosen, increment: 0 }, gone);
+    ready = true;
+    openRoom(room, { stop, waiting: [`Wacht op ${name}`, `${name} ziet je uitdaging nu op het scherm.`] });
+  } catch (error) {
+    toast(isDenied(error) ? `${name} kan nu geen uitdaging krijgen.` : 'Geen verbinding met de server. Probeer het zo nog eens.');
+  }
+}
+
+$('friends-list').addEventListener('click', async (event) => {
+  const { act, id } = event.target.dataset;
+  const name = people.friends.find((f) => f.id === id)?.name;
+  try {
+    if (act === 'accept') await answerChallenge(id, true);
+    if (act === 'decline') await answerChallenge(id, false);
+    if (act === 'befriend') await circle.add(people.asks.find((a) => a.id === id).name);
+    if (act === 'refuse') await circle.refuse(id);
+    if (act === 'watch') await watch(id);
+    if (act === 'challenge') chooseTime(`Hoe lang wil je tegen ${name} spelen?`, (chosen) => challengeFriend(id, name, chosen));
+    if (act === 'unfriend' && confirmed(event.target, event.target, true)) await circle.unfriend(id);
+  } catch (error) {
+    friendMessage(error);
+  }
+});
+const friendMessage = async (error) => { $('friend-message').textContent = (await import('./login.js')).loginMessage(error); };
+$('add-friend').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('friend-message').textContent = '';
+  const wanted = $('friend-name').value.trim();
+  try {
+    const mutual = await circle.add(wanted);
+    $('friend-message').textContent = mutual ? `${wanted} en jij zijn nu vrienden.` : `${wanted} krijgt je verzoek te zien.`;
+    $('friend-name').value = '';
+  } catch (error) {
+    friendMessage(error);
+  }
+});
+$('ranking-by').addEventListener('change', (event) => {
+  ranking = event.target.value;
+  renderFriends();
+});
+$('friends-login').addEventListener('click', () => $('to-account').click());
+$('to-friends').addEventListener('click', () => show('friends'));
+$('friends-back').addEventListener('click', () => show('menu'));
+
+// Toernooi
+let cup = null; // { link, data } van het toernooi dat open is
+const storedCup = () => {
+  const code = hasServer ? loadLocal(CUP_KEY)?.code : null;
+  return validCode(code) ? code : null;
+};
+const playerNameOnline = () => circle?.name ?? yourName();
+
+function leaveCup() {
+  cup?.link?.leave();
+  cup = null;
+}
+async function enterCup(code) {
+  leaveCup();
+  const current = { link: null, data: null };
+  cup = current;
+  saveLocal(CUP_KEY, { code });
+  $('cup-link').value = `${location.origin}${location.pathname}?toernooi=${code}`;
+  $('cup-note').textContent = 'Het toernooi wordt geladen.';
+  $('cup-body').innerHTML = '';
+  $('cup-name').value = $('online-name').value;
+  $('cup-invite').hidden = $('cup-name-row').hidden = $('cup-start').hidden = $('cup-quit').hidden = true;
+  if ($('cup').hidden) show('cup');
+  const link = await reach(({ openCup }) => openCup(code, (data) => {
+    if (cup !== current) return;
+    current.data = data;
+    if (!data) saveLocal(CUP_KEY, null);
+    renderCup();
+  }));
+  if (cup !== current) {
+    link?.leave();
+    return;
+  }
+  current.link = link ?? null;
+  if (!link) show('friends');
+  else renderCup();
+}
+
+function renderCup() {
+  const data = cup?.data;
+  if (!cup?.link) return;
+  if (!data) {
+    $('cup-note').textContent = 'Dit toernooi bestaat niet meer.';
+    return;
+  }
+  const { cup: info, uid, rooms } = data;
+  const count = Object.keys(info.players).length;
+  const joined = Boolean(info.players[uid]);
+  const owner = info.owner === uid;
+  const rounds = info.started ? schedule(Object.keys(info.players)) : [];
+  const states = Object.fromEntries(rounds.flat().map((pair) => [pair.key, pairState(pair, rooms[pair.key])]));
+  const time = timeText(info.minutes, info.increment);
+  $('cup-note').textContent = info.started ? `Iedereen speelt één keer tegen iedereen, ${time}.`
+    : !joined ? (count < MAX_PLAYERS ? `Doe je mee? Jullie spelen ${time}.` : 'Dit toernooi zit vol.')
+      : owner ? `Jullie spelen ${time}. Stuur de link en start zodra iedereen er is.` : `Jullie spelen ${time}. Wacht tot de organisator start.`;
+  $('cup-invite').hidden = Boolean(info.started);
+  $('cup-name-row').hidden = Boolean(info.started || circle) || (!joined && count >= MAX_PLAYERS);
+  $('cup-start').hidden = Boolean(info.started) || (joined && !owner) || (!joined && count >= MAX_PLAYERS);
+  $('cup-start').textContent = joined ? 'Start het toernooi' : 'Doe mee';
+  $('cup-start').disabled = joined && count < 3;
+  $('cup-quit').hidden = Boolean(info.started) || !joined || owner;
+  $('cup-body').innerHTML = cupHtml({ cup: info, uid, rounds, states, table: standings(info.players, rounds, states) });
+}
+
+$('new-cup').addEventListener('click', () => chooseTime('Hoe lang duurt elke partij?', async (chosen) => {
+  const code = await reach(({ createCup }) => createCup({ minutes: chosen, increment: 0 }, playerNameOnline()));
+  if (code) enterCup(code);
+}));
+$('open-cup').addEventListener('click', () => enterCup(storedCup()));
+$('cup-back').addEventListener('click', () => show('friends'));
+$('cup-start').addEventListener('click', () => {
+  const { link, data } = cup;
+  reach(() => (data.cup.players[data.uid] ? link.start() : link.join(playerNameOnline())));
+});
+$('cup-name').addEventListener('change', () => {
+  $('online-name').value = $('cup-name').value;
+  rememberOnline(online?.room.code ?? storedOnline()?.code ?? null);
+  const { link, data } = cup;
+  if (data?.cup.players[data.uid]) reach(() => link.join(yourName()));
+});
+$('cup-quit').addEventListener('click', () => reach(() => cup.link.quit()));
+$('cup-copy').addEventListener('click', () => copyLink($('cup-link'), 'Link gekopieerd. Stuur hem naar je vrienden.'));
+$('cup-body').addEventListener('click', async (event) => {
+  const { act, id } = event.target.dataset;
+  if (!act) return;
+  const { link, data: { cup: info, uid } } = cup;
+  if (act === 'watch-cup') {
+    watch(info.games[id], { cup: link.code });
+    return;
+  }
+  event.target.disabled = true;
+  const pair = schedule(Object.keys(info.players)).flat().find((p) => p.key === id);
+  const other = info.players[pair.w === uid ? pair.b : pair.w];
+  const settings = { fen: START_FEN, variant: 'standard', minutes: info.minutes, increment: info.increment };
+  const room = await reach(() => link.play(pair, settings, info.players[uid]));
+  if (room) openRoom(room, { cup: link.code, waiting: [`Wacht op ${other}`, `${other} ziet in het toernooi dat je klaarzit.`] });
+  else renderCup();
+});
+
+const cupCode = new URLSearchParams(location.search).get('toernooi');
+if (cupCode) history.replaceState(null, '', location.pathname);
 
 setUpApp($('install'), $('install-help'));
 
@@ -1908,6 +2271,7 @@ $('logout').addEventListener('click', () => accountStep(async ({ logOut }) => {
     new Promise((resolve) => { setTimeout(resolve, 8000, false); }),
   ]);
   if (saved) {
+    await Promise.race([circle?.hide().catch(() => {}), new Promise((resolve) => { setTimeout(resolve, 3000); })]);
     await logOut();
     return true;
   }
@@ -1939,7 +2303,7 @@ function show(view) {
   document.body.dataset.view = view;
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
-  for (const name of ['games', 'practice', 'profile']) $(name).hidden = view !== name;
+  for (const name of ['friends', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
   $('game').hidden = view !== 'game';
   if (view === 'game') {
     runClock();
@@ -1960,6 +2324,10 @@ function show(view) {
     renderPractice();
     renderProfile();
     if (view === 'practice') scanGames();
+    if (view === 'friends') renderFriends();
+    if (view !== 'cup') leaveCup();
+    renderChallenge();
+    shareCard();
     selected = null;
     premove = null;
     marks = [];
@@ -1989,5 +2357,7 @@ function paint() {
 addEventListener('resize', () => { clearTimeout(paintTimer); paintTimer = setTimeout(paint, 200); });
 
 show('menu');
+startFriends();
+if (validCode(cupCode) && hasServer) enterCup(cupCode);
 paint();
 if (!muted) loadSounds().catch(() => {});

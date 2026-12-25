@@ -14,7 +14,7 @@
 <script>
 // GitHub laat browsers elk bestand 10 minuten bewaren. Met de versie in elk adres horen de
 // bestanden altijd bij elkaar, ook vlak na een wijziging. Bijwerken met `npm run stamp`.
-const VERSION = 'f39b58bd3c', FILES = 'account arrows bot-worker bot clock daily-puzzles endgames engine firebase-config firebase game games-view history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review room sky sound thinker ui variants week';
+const VERSION = 'f287300665', FILES = 'account arrows bot-worker bot clock cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review room sky sound thinker ui variants week';
 const suffix = location.hostname.endsWith('.github.io') ? `?v=${VERSION}` : '';
 if (suffix) {
   const imports = Object.fromEntries(FILES.split(' ').map((name) => [`./src/${name}.js`, `./src/${name}.js${suffix}`]));
@@ -41,13 +41,17 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
       </fieldset>
       <fieldset class="bot-only"><legend>Karakter <small id="style-name"></small></legend><div id="characters"></div></fieldset>
       <fieldset class="bot-only"><legend>Niveau <small id="level-name"></small></legend><div id="levels"></div></fieldset>
+      <fieldset id="rival-row"><legend>Speel tegen</legend>
+        <label><input type="radio" name="rival" value="link"><span>Een vriend, met een link</span></label>
+        <label><input type="radio" name="rival" value="random"><span>Iemand die ook zoekt</span></label>
+      </fieldset>
       <p id="name-row"><label for="online-name">Je naam</label><input type="text" id="online-name" maxlength="20" autocomplete="nickname" placeholder="Speler"></p>
       <fieldset id="color-row"><legend>Jouw kleur</legend>
         <label><input type="radio" name="color" value="w"><span>Wit</span></label>
         <label><input type="radio" name="color" value="b"><span>Zwart</span></label>
         <label><input type="radio" name="color" value="random"><span>Verras me</span></label>
       </fieldset>
-      <fieldset><legend>Spelvorm</legend><div id="variants"></div></fieldset>
+      <fieldset id="variant-row"><legend>Spelvorm</legend><div id="variants"></div></fieldset>
       <p id="rule"></p>
       <fieldset class="bot-only"><legend>Coach <small>Waarschuwt je voor een grote fout</small></legend>
         <label><input type="radio" name="coach" value="off"><span>Uit</span></label>
@@ -61,6 +65,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
     </div>
   </div>
   <div id="extras">
+    <button type="button" id="to-friends" hidden><strong>Vrienden</strong><small></small></button>
     <button type="button" id="to-puzzles"><strong>Puzzels</strong><small></small></button>
     <button type="button" id="to-daily"><strong>Dagpuzzel</strong><small></small></button>
     <button type="button" id="to-practice"><strong>Oefenen</strong><small></small></button>
@@ -70,6 +75,43 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
   </div>
   <button type="button" id="install" hidden>Zet het spel op je beginscherm</button>
   <p id="install-help" role="status" hidden>Open deze pagina in Safari, tik onderaan op Deel en kies Zet op beginscherm. Daarna open je het spel als een app.</p>
+</main>
+
+<main id="friends" hidden>
+  <h1>Vrienden</h1>
+  <p id="friends-note" role="status"></p>
+  <button type="button" id="friends-login">Inloggen</button>
+  <div id="friends-body">
+    <form id="add-friend">
+      <label for="friend-name">Gebruikersnaam van je vriend</label>
+      <input type="text" id="friend-name" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button>Voeg toe</button>
+    </form>
+    <p id="friend-message" role="status"></p>
+    <ul id="friends-list" class="rows" aria-label="Je vrienden"></ul>
+    <h2>Ranglijst</h2>
+    <fieldset id="ranking-by"><legend class="unseen">Rangschik op</legend>
+      <label><input type="radio" name="by" value="rating" checked><span>Rating</span></label>
+      <label><input type="radio" name="by" value="puzzles"><span>Puzzels</span></label>
+    </fieldset>
+    <div id="ranking" class="ranking"></div>
+  </div>
+  <h2>Toernooi</h2>
+  <p>Speel met 3 tot 8 mensen, iedereen één keer tegen iedereen. Een account is niet nodig.</p>
+  <button type="button" id="new-cup">Maak een toernooi</button>
+  <button type="button" id="open-cup" hidden>Ga naar je toernooi</button>
+  <button type="button" id="friends-back">Naar het menu</button>
+</main>
+
+<main id="cup" hidden>
+  <h1>Toernooi</h1>
+  <p id="cup-note" role="status"></p>
+  <div id="cup-invite"><input type="text" id="cup-link" aria-label="Link naar het toernooi" readonly><button type="button" id="cup-copy">Kopieer link</button></div>
+  <p id="cup-name-row"><label for="cup-name">Je naam</label><input type="text" id="cup-name" maxlength="20" autocomplete="nickname" placeholder="Speler"></p>
+  <button type="button" id="cup-start">Start het toernooi</button>
+  <div id="cup-body"></div>
+  <button type="button" id="cup-quit">Doe niet meer mee</button>
+  <button type="button" id="cup-back">Naar vrienden</button>
 </main>
 
 <main id="puzzles" hidden>
@@ -143,6 +185,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
     </header>
     <div id="advantage" role="img" hidden><span></span></div>
     <ol id="moves" aria-label="Zetten" tabindex="0"></ol>
+    <div id="phrases" hidden></div>
     <nav aria-label="Partij">
       <button type="button" id="next">Volgende level</button>
       <button type="button" id="review">Partij nakijken</button>
@@ -153,6 +196,7 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
       <button type="button" id="undo">Zet terugnemen</button>
       <button type="button" id="draw">Remise voorstellen</button>
       <button type="button" id="resign">Opgeven</button>
+      <button type="button" id="say" aria-expanded="false">Stuur een berichtje</button>
       <button type="button" id="pgn">Meenemen als PGN</button>
       <button type="button" id="flip">Bord draaien</button>
       <button type="button" id="sound">Geluid uitzetten</button>
@@ -232,6 +276,16 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
   </div>
   <button type="button" class="close">Sluiten</button>
 </dialog>
+<dialog id="time" aria-labelledby="time-title">
+  <h2 id="time-title"></h2>
+  <div id="time-choices"></div>
+  <button type="button" class="close">Annuleren</button>
+</dialog>
+<div id="challenge" role="alertdialog" aria-labelledby="challenge-text" hidden>
+  <p id="challenge-text"></p>
+  <button type="button" id="challenge-yes">Speel</button>
+  <button type="button" id="challenge-no">Nu niet</button>
+</div>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>
