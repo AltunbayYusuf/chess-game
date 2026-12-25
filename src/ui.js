@@ -1,9 +1,11 @@
 // Tekent de partij en vertaalt klikken naar zetten. Alle regels zitten in engine.js.
-import { colorOf, inCheck, squareIndex, squareName } from './engine.js';
+import { applyMove, colorOf, gameStatus, inCheck, legalMoves, moveId, squareIndex, squareName } from './engine.js';
 import { LEVELS } from './bot.js';
 import { Clock, formatTime } from './clock.js';
 import { Game } from './game.js';
 import { pieceSvg } from './pieces.js';
+import { loadAccountReached, loadReached, saveReached } from './progress.js';
+import { PUZZLES, THEMES } from './puzzles.js';
 import { paintSky } from './sky.js';
 import { loadSounds, playSound, soundFor } from './sound.js';
 
@@ -43,6 +45,9 @@ let clock = minutes ? new Clock(minutes, saved.remaining) : null;
 let flipped = saved.flipped;
 let muted = saved.muted;
 let selected = null;
+let puzzle = null; // de puzzel op het bord, of null bij een gewone partij
+let parked = null; // de gewone partij, die bewaard blijft terwijl je puzzelt
+let reached = loadReached(PUZZLES.length);
 let pending = null; // zet die nog op een promotiekeuze wacht
 let press = null; // ingedrukte muisknop of vinger, met het opgetilde stuk
 
@@ -71,15 +76,17 @@ function load() {
 }
 
 function save() {
+  const match = parked ?? { game, flipped, minutes, clock, bot };
+  const left = (side) => match.clock.left(side, Date.now());
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      moves: game.moves.map((m) => m.id),
-      flipped,
+      moves: match.game.moves.map((m) => m.id),
+      flipped: match.flipped,
       muted,
-      minutes,
-      remaining: clock && { w: clock.left('w', Date.now()), b: clock.left('b', Date.now()) },
-      flagged: game.flagged,
-      bot,
+      minutes: match.minutes,
+      remaining: match.clock && { w: left('w'), b: left('b') },
+      flagged: match.game.flagged,
+      bot: match.bot,
       setup,
     }));
   } catch { /* opslag geblokkeerd: spelen kan gewoon door */ }
@@ -87,13 +94,14 @@ function save() {
 
 // Een stuk dat je nu mag oppakken: van wie aan zet is, en niet van de bot.
 function isOwn(sq) {
-  if (botTurn()) return false;
+  if (botTurn() || (puzzle && (puzzle.done || game.position.turn !== puzzle.side))) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === game.position.turn;
 }
 
 const botTurn = () => Boolean(bot) && game.position.turn === bot.color;
 const playerName = (side) => {
+  if (puzzle) return side === puzzle.side ? 'Jij' : 'Tegenstander';
   if (!bot) return SIDES[side];
   return side === bot.color ? `Bot (${LEVELS[bot.level].name.toLowerCase()})` : 'Jij';
 };
@@ -113,6 +121,7 @@ function render() {
     if (sq === selected) classes.push('selected');
     if (target) classes.push(piece ? 'capture' : 'target');
     if (sq === checked) classes.push('check');
+    if (puzzle?.marked.includes(sq)) classes.push('hint');
     if (!status.over && isOwn(sq)) classes.push('movable');
     if (press?.lifted && sq === press.from) classes.push('lifted');
     button.className = classes.join(' ');
@@ -129,12 +138,21 @@ function render() {
   renderMoves();
   renderPlayers();
   $('sound').textContent = muted ? 'Geluid aanzetten' : 'Geluid uitzetten';
-  $('undo').hidden = Boolean(clock); // met een klok geldt: gezet is gezet
+  $('hint').hidden = !puzzle || puzzle.done;
+  $('next').hidden = !puzzle?.done || puzzle.level === PUZZLES.length - 1;
+  $('new').hidden = Boolean(puzzle);
+  $('to-menu').textContent = puzzle ? 'Naar de levels' : 'Naar het menu';
+  $('undo').hidden = Boolean(clock || puzzle); // met een klok geldt: gezet is gezet
   $('undo').disabled = game.moves.length <= (bot?.color === 'w' ? 1 : 0);
   if (!confirmTimer) $('new').textContent = newLabel();
 }
 
 function renderStatus(status, turn) {
+  if (puzzle) {
+    $('status').textContent = puzzle.done ? `Level ${puzzle.level} gehaald!` : `Level ${puzzle.level}`;
+    $('detail').textContent = puzzle.message;
+    return;
+  }
   let title = `${SIDES[turn]} is aan zet`;
   if (bot) title = botTurn() ? 'De bot denkt na' : 'Jij bent aan zet';
   let detail = status.check ? 'Schaak! De koning moet in veiligheid.' : botTurn() ? 'Even geduld.' : 'Sleep een stuk, of klik erop om te zien waar het heen kan.';
@@ -153,8 +171,10 @@ function renderStatus(status, turn) {
 
 function renderMoves() {
   const rows = [];
-  for (let i = 0; i < game.moves.length; i += 2) {
-    rows.push(`<li><span>${i / 2 + 1}.</span><b>${game.moves[i].san}</b><b>${game.moves[i + 1]?.san ?? ''}</b></li>`);
+  const sans = game.moves.map((m) => m.san);
+  if (sans.length && game.positions[0].turn === 'b') sans.unshift('…'); // puzzel waarin zwart begint
+  for (let i = 0; i < sans.length; i += 2) {
+    rows.push(`<li><span>${i / 2 + 1}.</span><b>${sans[i]}</b><b>${sans[i + 1] ?? ''}</b></li>`);
   }
   const list = $('moves');
   list.innerHTML = rows.join('') || '<li class="empty">Nog geen zetten. Wit begint.</li>';
@@ -212,6 +232,10 @@ setInterval(() => {
 }, 100);
 
 function play(id) {
+  if (puzzle) {
+    playPuzzle(id);
+    return;
+  }
   if (checkTime()) return;
   if (game.play(id) && !muted) playSound(soundFor(game.lastMove, game.status));
   runClock();
@@ -373,7 +397,14 @@ function slideBack(sq, x, y) {
   slideInto(sq, x - (box.left + box.width / 2), y - (box.top + box.height / 2), 160);
 }
 
-// De zet van de bot: het stuk glijdt van het oude naar het nieuwe veld.
+// Een foute zet in een puzzel: het stuk gaat terug naar waar het vandaan kwam.
+function slideHome(move) {
+  const from = squares[atPlace(move.from)].getBoundingClientRect();
+  const to = squares[atPlace(move.to)].getBoundingClientRect();
+  slideInto(move.from, to.left - from.left, to.top - from.top, 220);
+}
+
+// De zet van de bot of tegenstander: het stuk glijdt van het oude naar het nieuwe veld.
 function slidePiece(move) {
   if (!move) return;
   const from = squares[atPlace(move.from)].getBoundingClientRect();
@@ -452,7 +483,7 @@ function startGame(chosen, opponent) {
 $('new').addEventListener('click', (event) => {
   if (confirmed(event.currentTarget, event.currentTarget)) startGame(minutes, bot);
 });
-$('to-menu').addEventListener('click', () => show('menu'));
+$('to-menu').addEventListener('click', () => show(puzzle ? 'puzzles' : 'menu'));
 
 // Het menu is een stukje schaakbord: elke speeltijd is een veld met een eigen stuk.
 const modeText = (m) => (m.minutes ? `${m.minutes} min per persoon` : 'zonder klok');
@@ -491,6 +522,123 @@ $('modes').addEventListener('click', (event) => {
 });
 $('resume').addEventListener('click', () => show('game'));
 
+// Puzzels: jij zoekt de zetten van de oplossing, de tegenstander antwoordt vanzelf.
+const PUZZLE_PAUSE = 600;
+
+function openPuzzle(level) {
+  parked ??= { game, bot, minutes, clock, flipped };
+  const [, fen, line, rating, theme] = PUZZLES[level];
+  game = new Game([], null, fen);
+  const side = game.position.turn === 'w' ? 'b' : 'w';
+  puzzle = { level, side, rating, theme, line: line.split(' '), hints: 0, marked: [], done: false, message: 'Kijk naar de zet van de tegenstander.' };
+  bot = null;
+  clock = null;
+  minutes = 0;
+  flipped = side === 'b';
+  selected = null;
+  show('game');
+  puzzleReply(() => { puzzle.message = `Zoek de beste zet voor ${SIDES[side].toLowerCase()}.`; });
+}
+
+function closePuzzle() {
+  if (!puzzle) return;
+  puzzle = null;
+  ({ game, bot, minutes, clock, flipped } = parked);
+  parked = null;
+}
+
+// Speelt de volgende zet van de tegenstander, tenzij je intussen iets anders opende.
+function puzzleReply(after) {
+  const current = puzzle;
+  setTimeout(() => {
+    if (puzzle !== current) return;
+    after();
+    commitPuzzleMove(puzzle.line[game.moves.length]);
+    slidePiece(game.lastMove);
+  }, PUZZLE_PAUSE);
+}
+
+function commitPuzzleMove(id) {
+  game.play(id);
+  selected = null;
+  puzzle.marked = [];
+  if (!muted) playSound(soundFor(game.lastMove, game.status));
+  render();
+}
+
+function playPuzzle(id) {
+  const move = legalMoves(game.position).find((m) => moveId(m) === id);
+  const mates = gameStatus([applyMove(game.position, move)]).reason === 'checkmate';
+  if (id !== puzzle.line[game.moves.length] && !mates) {
+    selected = null;
+    puzzle.message = 'Dat is niet de beste zet. Probeer het nog eens.';
+    render();
+    slideHome(move);
+    return;
+  }
+  puzzle.hints = 0;
+  puzzle.done = mates || game.moves.length === puzzle.line.length - 1;
+  if (puzzle.done) {
+    const last = puzzle.level === PUZZLES.length - 1;
+    puzzle.message = last ? 'Je hebt alle puzzels opgelost. Knap gedaan!' : `Moeilijkheid ${puzzle.rating}. Je voortgang is bewaard.`;
+    if (puzzle.level + 1 > reached) {
+      reached = puzzle.level + 1;
+      saveReached(reached);
+    }
+    commitPuzzleMove(id);
+    $(last ? 'to-menu' : 'next').focus({ preventScroll: true });
+    return;
+  }
+  puzzle.message = 'Goed! De tegenstander antwoordt.';
+  commitPuzzleMove(id);
+  puzzleReply(() => { puzzle.message = 'Goed! Zoek nu de volgende zet.'; });
+}
+
+// Elke klik verraadt iets meer: het idee, het stuk en dan het veld.
+$('hint').addEventListener('click', () => {
+  const answer = puzzle.line[game.moves.length];
+  if (!answer || game.position.turn !== puzzle.side) return;
+  puzzle.hints = Math.min(puzzle.hints + 1, 3);
+  if (puzzle.hints === 1) puzzle.message = `Hint: ${THEMES[puzzle.theme]}.`;
+  if (puzzle.hints === 2) puzzle.message = 'Hint: speel met het stuk op het gemarkeerde veld.';
+  if (puzzle.hints === 3) puzzle.message = 'Hint: dit is de zet.';
+  puzzle.marked = [answer.slice(0, 2), answer.slice(2, 4)].slice(0, puzzle.hints - 1).map(squareIndex);
+  render();
+});
+$('next').addEventListener('click', () => openPuzzle(puzzle.level + 1));
+
+function renderLevels() {
+  const total = PUZZLES.length;
+  $('progress').textContent = reached === total
+    ? 'Alle levels gehaald!'
+    : `${reached} van de ${total} gehaald. Je bent bij level ${reached}.`;
+  $('levels-map').innerHTML = PUZZLES.map((_, level) => {
+    const state = level < reached ? 'solved' : level === reached ? 'current' : 'locked';
+    const label = { solved: 'gehaald', current: 'open', locked: 'nog op slot' }[state];
+    return `<button type="button" class="${state}" data-level="${level}" aria-label="Level ${level}, ${label}"${state === 'locked' ? ' disabled' : ''}>`
+      + `${level === total - 1 ? pieceSvg('K') : ''}${level}</button>`;
+  }).join('');
+  $('to-puzzles').querySelector('small').textContent = reached === total
+    ? 'Alle levels gehaald' : `Je bent bij level ${reached} van ${total - 1}`;
+}
+$('levels-map').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (button) openPuzzle(Number(button.dataset.level));
+});
+$('to-puzzles').insertAdjacentHTML('afterbegin', pieceSvg('Q'));
+$('to-puzzles').addEventListener('click', () => show('puzzles'));
+$('puzzles-back').addEventListener('click', () => show('menu'));
+
+loadAccountReached().then((stored) => {
+  if (stored === null) return;
+  const best = Math.min(Math.max(stored, reached), PUZZLES.length);
+  if (best > stored || best > reached) {
+    reached = best;
+    saveReached(reached);
+  }
+  renderLevels();
+});
+
 function show(view) {
   if (confirmTimer) {
     clearTimeout(confirmTimer);
@@ -498,6 +646,7 @@ function show(view) {
   }
   document.body.dataset.view = view;
   $('menu').hidden = view !== 'menu';
+  $('puzzles').hidden = view !== 'puzzles';
   $('game').hidden = view !== 'game';
   if (view === 'game') {
     runClock();
@@ -507,6 +656,8 @@ function show(view) {
   } else {
     cancelBot();
     dropPiece();
+    closePuzzle();
+    renderLevels();
     selected = null;
     clock?.stop(Date.now());
     save();
@@ -514,6 +665,7 @@ function show(view) {
     $('resume').textContent = `Ga verder met je partij (${bot ? 'tegen de bot, ' : ''}${modeText({ minutes })})`;
   }
   scrollTo(0, 0);
+  if (view === 'puzzles') document.querySelector('.current')?.scrollIntoView({ block: 'center' });
 }
 
 addEventListener('pagehide', save);

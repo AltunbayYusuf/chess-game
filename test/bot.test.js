@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, chooseMove, evaluate } from '../src/bot.js';
-import { START_FEN, parseFen } from '../src/engine.js';
+import { START_FEN, applyMove, gameStatus, legalMoves, moveId, parseFen } from '../src/engine.js';
 import { Game } from '../src/game.js';
 
 const best = (fen, level = 'hard', time = 400) => chooseMove([parseFen(fen)], level, { time });
@@ -14,9 +14,15 @@ test('gemiddeld en moeilijk zien mat in één', () => {
   }
 });
 
-test('moeilijk vindt mat in twee', () => {
-  const game = ['7k/8/8/8/8/8/R7/1R5K w - - 0 1'];
-  assert.match(best(game[0]), /^(a2a7|b1b7|a2g2|b1g1)$/);
+test('moeilijk zet mat in twee, wat de tegenstander ook doet', () => {
+  const start = parseFen('7k/8/8/8/8/8/R7/1R5K w - - 0 1');
+  const play = (pos, id) => applyMove(pos, legalMoves(pos).find((m) => moveId(m) === id));
+  const after = play(start, chooseMove([start], 'hard', { time: 5000 }));
+  for (const reply of legalMoves(after)) {
+    const pos = applyMove(after, reply);
+    const last = play(pos, chooseMove([pos], 'hard', { time: 5000 }));
+    assert.equal(gameStatus([last]).reason, 'checkmate');
+  }
 });
 
 test('pakt een gratis dame, maar laat een gedekte pion staan', () => {

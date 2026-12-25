@@ -2,8 +2,8 @@
 import { START_FEN, applyMove, canWin, gameStatus, legalMoves, moveId, opponent, parseFen, toSan } from './engine.js';
 
 export class Game {
-  constructor(moveIds = [], flagged = null) {
-    this.positions = [parseFen(START_FEN)];
+  constructor(moveIds = [], flagged = null, fen = START_FEN) {
+    this.positions = [parseFen(fen)];
     this.moves = [];
     this.flagged = null; // kleur van wie de tijd op is
     for (const id of moveIds) if (!this.play(id)) break;

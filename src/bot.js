@@ -96,6 +96,8 @@ function createSearch(deadline, calm) {
   function search(pos, depth, alpha, beta, ply) {
     tick();
     if (pos.halfmoves >= 100 || insufficientMaterial(pos.board)) return 0;
+    // Bij schaak een zet verder kijken, anders ziet de bot mat aan het einde niet.
+    if (depth === 0 && calm && ply < 12 && inCheck(pos)) depth = 1;
     if (depth === 0) return settle(pos, alpha, beta);
     let best = -Infinity;
     for (const move of ordered(pos, pseudoMoves(pos))) {
