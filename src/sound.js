@@ -13,7 +13,7 @@ const SOUNDS = {
   castle: [{ delay: 0, volume: 0.75, rate: 1 }, { delay: 0.16, volume: 0.7, rate: 1.06 }],
   // Eigen opname: het stuk komt neer, gevolgd door een klop op een houten plank.
   check: [{ delay: 0, volume: 1.3, rate: 1, file: PLACE_COUNT }],
-  draw: [{ delay: 0, volume: 1, rate: 0.85 }],
+  end: [{ delay: 0, volume: 1, rate: 0.85 }],
 };
 
 let context = null;
@@ -32,8 +32,9 @@ export function loadSounds() {
 }
 
 export function soundFor(move, status) {
+  if (status.reason === 'timeout') return 'end';
   if (status.check) return 'check'; // ook bij schaakmat
-  if (status.over) return 'draw';
+  if (status.over) return 'end';
   if (move.captured) return 'capture';
   return move.castle ? 'castle' : 'move';
 }

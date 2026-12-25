@@ -194,6 +194,10 @@ export function insufficientMaterial(board) {
   return rest.every((p) => p.type === 'b' && p.shade === rest[0].shade);
 }
 
+// Wie wint op tijd, moet nog wel mat kunnen zetten: een kale koning kan dat niet.
+export const canWin = (board, color) =>
+  board.some((p) => p && p.toLowerCase() !== 'k' && colorOf(p) === color);
+
 // positions: alle posities van de partij, de huidige als laatste.
 export function gameStatus(positions) {
   const pos = positions.at(-1);

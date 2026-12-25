@@ -1,15 +1,24 @@
 // Eén partij: de reeks posities en zetten. Kent de regels via engine.js, niet het scherm.
-import { START_FEN, applyMove, gameStatus, legalMoves, moveId, parseFen, toSan } from './engine.js';
+import { START_FEN, applyMove, canWin, gameStatus, legalMoves, moveId, opponent, parseFen, toSan } from './engine.js';
 
 export class Game {
-  constructor(moveIds = []) {
+  constructor(moveIds = [], flagged = null) {
     this.positions = [parseFen(START_FEN)];
     this.moves = [];
+    this.flagged = null; // kleur van wie de tijd op is
     for (const id of moveIds) if (!this.play(id)) break;
+    this.flagged = flagged;
   }
 
   get position() { return this.positions.at(-1); }
-  get status() { return gameStatus(this.positions); }
+  get status() {
+    const status = gameStatus(this.positions);
+    if (status.over || !this.flagged) return status;
+    const rival = opponent(this.flagged);
+    const winner = canWin(this.position.board, rival) ? rival : null;
+    return { ...status, over: true, reason: 'timeout', winner };
+  }
+
   get lastMove() { return this.moves.at(-1) ?? null; }
 
   movesFrom(square) {
@@ -28,6 +37,8 @@ export class Game {
     this.positions.push(applyMove(this.position, move));
     return true;
   }
+
+  timeOut(color) { this.flagged = color; }
 
   undo() {
     if (!this.moves.length) return false;

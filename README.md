@@ -15,10 +15,12 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 ## Wat het nu kan
 
 - Twee spelers op één scherm
+- Menu met 1, 3, 5, 10 of 15 minuten per persoon, of vrij spel zonder klok
+- Schaakklok: start na de eerste zet van wit, staat stil in het menu, en wie geen tijd meer heeft verliest
 - Zetten door te slepen, te klikken of met het toetsenbord
 - Alle regels: rokade, en passant, promotie, schaak, mat en pat
 - Automatisch remise bij driemaal dezelfde stelling, vijftig zetten zonder slag of pionzet, of te weinig materiaal
-- Zettenlijst, geslagen stukken, terugnemen en bord draaien
+- Zettenlijst, geslagen stukken, terugnemen (alleen in vrij spel) en bord draaien
 - Het geluid van een stuk op een houten tafel bij elke zet, dat je kunt uitzetten
 - De partij blijft bewaard als je de pagina herlaadt
 
@@ -28,7 +30,9 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 | --- | --- |
 | `src/engine.js` | De schaakregels, zonder scherm |
 | `src/game.js` | Eén partij: zetten, terugnemen, status |
-| `src/ui.js` | Tekenen en klikken |
+| `src/clock.js` | De schaakklok |
+| `src/ui.js` | Menu, tekenen en klikken |
+| `src/sky.js` | Schildert de sterrennacht op de achtergrond |
 | `src/pieces.js` | De tekeningen van de stukken |
 | `src/sound.js` | Kiest en speelt het geluid |
 | `sounds/` | Houtopnames van Kenney (CC0) |

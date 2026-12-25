@@ -23,5 +23,5 @@ test('schaak gaat voor slaan, en schaakmat klinkt als schaak', () => {
 
 test('remise heeft een eigen geluid', () => {
   const dance = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
-  assert.equal(soundAfter(...dance, ...dance), 'draw');
+  assert.equal(soundAfter(...dance, ...dance), 'end');
 });
