@@ -5,7 +5,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 let connection = null;
 
 // Op claude.ai kan Firebase niet; daar is er een eigen account.
-export const hasServer = Boolean(firebaseConfig) && !globalThis.claude;
+export const hasServer = Boolean(firebaseConfig) && !globalThis.claude?.use;
 
 export function getFire() {
   connection ??= (async () => {

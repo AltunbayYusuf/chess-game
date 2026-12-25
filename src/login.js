@@ -1,17 +1,35 @@
-// Inloggen op de eigen website, met Google of met e-mail en wachtwoord.
+// Inloggen op de eigen website, met Google of met een gebruikersnaam of e-mailadres en wachtwoord.
 import { clearProgress, setOwner } from './account.js';
 import { getFire } from './firebase.js';
+
+// Firebase kent alleen e-mailadressen. Een gebruikersnaam wordt daarom een adres op ons eigen
+// domein dat geen post ontvangt. Zo is elke naam ook vanzelf maar één keer te kiezen.
+const NAME_DOMAIN = '@speler.schaakspel.firebaseapp.com';
+const USERNAME = /^[a-z0-9_-]{3,20}$/i;
+
+// Geeft null als het geen geldige gebruikersnaam is. Hoofdletters maken geen verschil.
+export function toEmail(text) {
+  if (text.includes('@')) return text;
+  return USERNAME.test(text) ? text.toLowerCase() + NAME_DOMAIN : null;
+}
+const isUsername = (email) => Boolean(email?.endsWith(NAME_DOMAIN));
+
+function emailFor(text) {
+  const email = toEmail(text);
+  if (!email) throw Object.assign(new Error('gebruikersnaam'), { code: 'auth/username' });
+  return email;
+}
 
 const RECENT = 4 * 60_000; // Firebase laat een account alleen verwijderen als je net bent ingelogd
 
 const MESSAGES = {
-  'invalid-credential': 'Dit e-mailadres of wachtwoord klopt niet.',
-  'wrong-password': 'Dit e-mailadres of wachtwoord klopt niet.',
-  'user-not-found': 'Dit e-mailadres of wachtwoord klopt niet.',
+  username: 'Een gebruikersnaam heeft 3 tot 20 tekens: letters, cijfers, - en _.',
+  'invalid-credential': 'Deze naam of dit wachtwoord klopt niet.',
+  'wrong-password': 'Deze naam of dit wachtwoord klopt niet.',
+  'user-not-found': 'Deze naam of dit wachtwoord klopt niet.',
   'user-disabled': 'Dit account is geblokkeerd.',
-  'email-already-in-use': 'Er is al een account met dit e-mailadres. Kies Inloggen.',
+  'email-already-in-use': 'Deze naam is al bezet. Is het jouw account, kies dan Inloggen.',
   'invalid-email': 'Dit is geen geldig e-mailadres.',
-  'missing-email': 'Vul eerst je e-mailadres in.',
   'missing-password': 'Vul ook een wachtwoord in.',
   'weak-password': 'Kies een langer wachtwoord, van minstens 6 tekens.',
   'password-does-not-meet-requirements': 'Kies een sterker wachtwoord.',
@@ -24,8 +42,11 @@ const MESSAGES = {
 };
 export const loginMessage = (error) => MESSAGES[error?.code?.replace('auth/', '')] ?? 'Dat lukte niet. Kijk of je internet hebt en probeer het opnieuw.';
 
+// fixed: een gebruikersnaam waarmee je inlogt, kun je niet veranderen.
 function welcome({ user }) {
-  setOwner({ id: user.uid, name: user.displayName || user.email || 'Speler' });
+  const fixed = isUsername(user.email);
+  const name = user.displayName || (fixed ? user.email.replace(NAME_DOMAIN, '') : user.email);
+  setOwner({ id: user.uid, name: name || 'Speler', fixed });
 }
 
 export async function loginWithGoogle() {
@@ -35,14 +56,27 @@ export async function loginWithGoogle() {
   welcome(await auth.signInWithPopup(login, provider));
 }
 
-export async function loginWithEmail(email, password) {
+export async function logInWith(name, password) {
+  const email = emailFor(name);
   const { auth, login } = await getFire();
   welcome(await auth.signInWithEmailAndPassword(login, email, password));
 }
 
-export async function createAccount(email, password) {
+export async function createAccount(name, password) {
+  const email = emailFor(name);
   const { auth, login } = await getFire();
-  welcome(await auth.createUserWithEmailAndPassword(login, email, password));
+  const made = await auth.createUserWithEmailAndPassword(login, email, password);
+  // Lukt dit niet, dan staat de naam in kleine letters; inloggen werkt gewoon.
+  if (isUsername(email)) await auth.updateProfile(made.user, { displayName: name }).catch(() => {});
+  welcome(made);
+}
+
+// Hoe je in het spel heet, als je met Google of e-mail inlogt.
+export async function rename(name) {
+  if (!USERNAME.test(name)) throw Object.assign(new Error('gebruikersnaam'), { code: 'auth/username' });
+  const { auth, login } = await getFire();
+  await auth.updateProfile(login.currentUser, { displayName: name });
+  welcome({ user: login.currentUser });
 }
 
 export async function resetPassword(email) {

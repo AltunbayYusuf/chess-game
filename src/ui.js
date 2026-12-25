@@ -1716,6 +1716,8 @@ function renderAccount() {
   $('account-title').textContent = owner ? owner.name : 'Inloggen';
   $('login').hidden = Boolean(owner);
   $('logged-in').hidden = !owner;
+  $('rename').hidden = Boolean(owner?.fixed);
+  $('username').value = owner && !/[@ ]/.test(owner.name) ? owner.name : '';
 }
 const accountNote = (text) => { $('account-message').textContent = text; };
 
@@ -1761,8 +1763,8 @@ $('google').addEventListener('click', () => accountStep(async ({ loginWithGoogle
 }));
 $('email-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  accountStep(async ({ loginWithEmail }) => {
-    await loginWithEmail(...credentials());
+  accountStep(async ({ logInWith }) => {
+    await logInWith(...credentials());
     return true;
   });
 });
@@ -1773,8 +1775,22 @@ $('email-create').addEventListener('click', () => {
     return true;
   });
 });
+$('rename').addEventListener('submit', (event) => {
+  event.preventDefault();
+  accountStep(async ({ rename }) => {
+    await rename($('username').value.trim());
+    // Zo heet je voortaan ook bij online partijen.
+    saveLocal(ONLINE_KEY, { code: storedOnline()?.code ?? null, name: getOwner().name });
+    return true;
+  });
+});
 $('forgot').addEventListener('click', () => accountStep(async ({ resetPassword }) => {
-  await resetPassword(credentials()[0]);
+  const [email] = credentials();
+  if (!email.includes('@')) {
+    accountNote(email ? 'Een account met alleen een gebruikersnaam heeft geen e-mailadres. Dan kan het wachtwoord niet hersteld worden.' : 'Vul eerst je e-mailadres in.');
+    return;
+  }
+  await resetPassword(email);
   accountNote('Bestaat dit account, dan krijg je een mail met een link voor een nieuw wachtwoord. Kijk ook bij je spam.');
 }));
 

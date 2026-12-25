@@ -38,7 +38,7 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 
 ## Inloggen en online spelen aanzetten
 
-1. Maak een project op https://console.firebase.google.com, met een Realtime Database. Zet bij Authentication drie manieren van aanmelden aan: anoniem, Google en e-mail met wachtwoord.
+1. Maak een project op https://console.firebase.google.com, met een Realtime Database. Zet bij Authentication drie manieren van aanmelden aan: anoniem, Google en e-mail met wachtwoord. Die laatste is ook nodig voor een account met alleen een gebruikersnaam.
 2. Plak de inhoud van `database.rules.json` bij de regels van de database.
 3. Zet de gegevens van je web-app in `src/firebase-config.js`.
 4. Voeg het adres van je website toe bij Authentication > Settings > Authorized domains. Zonder dat werkt inloggen met Google niet.

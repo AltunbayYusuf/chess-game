@@ -174,10 +174,11 @@
     <p>Je partijen, puzzels en rating staan dan op elk apparaat waar je inlogt. Wat je in deze browser al hebt gedaan, verhuist mee.</p>
     <button type="button" id="google">Inloggen met Google</button>
     <form id="email-form">
-      <label for="email">E-mailadres</label>
-      <input type="email" id="email" autocomplete="username" required>
+      <label for="email">Gebruikersnaam of e-mailadres</label>
+      <input type="text" id="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       <label for="password">Wachtwoord</label>
       <input type="password" id="password" autocomplete="current-password" minlength="6" required>
+      <p>Nieuw hier? Verzin zelf een gebruikersnaam en wachtwoord en kies Account maken. Alleen met een e-mailadres kun je een vergeten wachtwoord herstellen.</p>
       <button id="email-login">Inloggen</button>
       <button type="button" id="email-create">Account maken</button>
       <button type="button" id="forgot">Wachtwoord vergeten</button>
@@ -185,6 +186,11 @@
   </div>
   <div id="logged-in">
     <p>Je voortgang wordt bij je account bewaard. Na het uitloggen staat hij niet meer in deze browser.</p>
+    <form id="rename">
+      <label for="username">Je gebruikersnaam</label>
+      <input type="text" id="username" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button>Naam bewaren</button>
+    </form>
     <button type="button" id="logout">Uitloggen</button>
     <button type="button" id="remove-account">Account verwijderen</button>
   </div>
