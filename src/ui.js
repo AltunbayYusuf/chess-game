@@ -135,7 +135,8 @@ function load() {
       moves: Array.isArray(data?.moves) ? data.moves : [],
       flipped: Boolean(data?.flipped),
       muted: Boolean(data?.muted),
-      minutes: MODES.some((m) => m.minutes === data?.minutes) ? data.minutes : 0,
+      // Tegen de bot is er geen klok, ook niet in een partij van toen dat nog wel zo was.
+      minutes: !data?.bot && MODES.some((m) => m.minutes === data?.minutes) ? data.minutes : 0,
       remaining: data?.remaining ?? null,
       increment: INCREMENTS.includes(data?.increment) ? data.increment : 0,
       ending: data?.ending ?? (data?.flagged ? { reason: 'timeout', color: data.flagged } : null),
@@ -920,12 +921,16 @@ $('draw').addEventListener('click', async () => {
 });
 
 // Het menu is een stukje schaakbord: elke speeltijd is een veld met een eigen stuk.
-const drawModes = () => {
-  $('modes').innerHTML = MODES.map((m) => `<button type="button" id="mode-${m.minutes}" data-minutes="${m.minutes}">
-  ${pieceSvg(m.piece.toUpperCase())}<strong></strong><small></small>
-</button>`).join('');
-};
-drawModes();
+// Bij de bot kies je een karakter in plaats van een tijd: hij zet toch meteen terug.
+let tiles = null; // wat er nu op de velden staat: 'bot' of 'time'
+function drawModes() {
+  tiles = setup.opponent === 'bot' ? 'bot' : 'time';
+  const tile = (attributes, piece, title = '', text = '') => `<button type="button" ${attributes}>${pieceSvg(piece)}<strong>${title}</strong><small>${text}</small></button>`;
+  $('modes').innerHTML = tiles === 'bot'
+    ? Object.entries(CHARACTERS).map(([id, { name, style, piece }]) => tile(`data-character="${id}"`, piece, name, style)).join('')
+    : MODES.map((m) => tile(`id="mode-${m.minutes}" data-minutes="${m.minutes}"`, m.piece.toUpperCase())).join('');
+  $('times-title').textContent = tiles === 'bot' ? 'Kies je tegenstander om te beginnen' : 'Kies je speeltijd om te beginnen';
+}
 
 // Hoe een speeltijd heet, gerekend over een partij van veertig zetten.
 function modeName(chosen, extra) {
@@ -939,10 +944,6 @@ const form = $('setup');
 const choices = (name, values, text) => values.map((value) =>
   `<label><input type="radio" name="${name}" value="${value}"><span>${text(value)}</span></label>`).join('');
 $('levels').innerHTML = choices('level', Object.keys(LEVELS), (level) => level);
-const drawCharacters = () => {
-  $('characters').innerHTML = choices('character', Object.keys(CHARACTERS), (id) => `${pieceSvg(CHARACTERS[id].piece)}${CHARACTERS[id].name}`);
-};
-drawCharacters();
 $('variants').innerHTML = choices('variant', Object.keys(VARIANTS), (id) => VARIANTS[id].name);
 $('increments').innerHTML = choices('increment', INCREMENTS, (extra) => (extra ? `${extra} s` : 'Geen'));
 
@@ -958,6 +959,7 @@ function renderSetup() {
     if (input) input.checked = true;
   }
   for (const element of form.querySelectorAll('.bot-only')) element.hidden = setup.opponent !== 'bot';
+  $('increment-row').hidden = setup.opponent === 'bot';
   $('color-row').hidden = setup.opponent === 'friend';
   $('name-row').hidden = $('rival-row').hidden = setup.opponent !== 'online';
   const anyone = setup.opponent === 'online' && setup.rival === 'random';
@@ -965,8 +967,9 @@ function renderSetup() {
   if (anyone) $('color-row').hidden = true;
   followQueue(anyone);
   $('level-name').textContent = LEVELS[setup.level].name;
-  $('style-name').textContent = CHARACTERS[setup.character].style;
   $('rule').textContent = anyone ? '' : VARIANTS[setup.variant].rule ?? '';
+  if (tiles !== (setup.opponent === 'bot' ? 'bot' : 'time')) drawModes();
+  if (tiles === 'bot') return;
   for (const button of $('modes').children) {
     const chosen = Number(button.dataset.minutes);
     button.querySelector('strong').textContent = !chosen ? 'Vrij spel' : setup.increment ? `${chosen} + ${setup.increment}` : `${chosen} min`;
@@ -1002,9 +1005,12 @@ renderSetup();
 $('modes').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button || !confirmed(button, button.querySelector('small'))) return;
-  if (setup.opponent === 'online' && setup.rival === 'random') seekOnline(Number(button.dataset.minutes));
+  if (setup.opponent === 'bot') {
+    setup = { ...setup, character: button.dataset.character };
+    startGame(0, 0, chosenBot(), setup.variant);
+  } else if (setup.opponent === 'online' && setup.rival === 'random') seekOnline(Number(button.dataset.minutes));
   else if (setup.opponent === 'online') hostOnline(Number(button.dataset.minutes));
-  else startGame(Number(button.dataset.minutes), setup.increment, chosenBot(), setup.variant);
+  else startGame(Number(button.dataset.minutes), setup.increment, null, setup.variant);
 });
 $('resume').addEventListener('click', () => (!online && storedOnline()?.code ? enterRoom(storedOnline().code) : show('game')));
 
@@ -1888,7 +1894,6 @@ $('look').addEventListener('change', (event) => {
   if (name === 'buzz' && look.buzz) buzz('move');
   if (name === 'shape') {
     drawModes();
-    drawCharacters();
     renderSetup();
     renderLevels();
     renderPractice();
@@ -2335,7 +2340,7 @@ function show(view) {
     save();
     const waiting = !online && Boolean(storedOnline()?.code);
     $('resume').hidden = !inProgress() && !waiting && !(online && !game.status.over);
-    $('resume').textContent = online || waiting ? 'Ga verder met je online partij' : `Ga verder met je partij (${bot ? 'tegen de bot, ' : ''}${timeText(minutes, increment)})`;
+    $('resume').textContent = online || waiting ? 'Ga verder met je online partij' : `Ga verder met je partij (${bot ? 'tegen de bot' : timeText(minutes, increment)})`;
   }
   scrollTo(0, 0);
   if (view === 'puzzles') document.querySelector('.current')?.scrollIntoView({ block: 'center' });
