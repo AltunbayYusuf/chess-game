@@ -132,7 +132,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 #practice p, #profile p { margin: 0 0 14px; color: var(--soft); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .pair section { display: flex; flex-direction: column; align-items: center; padding: 18px; border-radius: 6px; background: var(--panel); }
-.pair section h2 { margin-top: 0; }
+#practice .pair h2 { margin-top: 0; }
 .pair p { flex: 1; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cards button { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 0; border-radius: 6px; background: var(--panel); color: var(--ink); font: 16px/1.35 Figtree, system-ui, sans-serif; text-align: left; cursor: pointer; }
