@@ -320,7 +320,7 @@ nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); col
 nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #practice-back:hover, #profile-back:hover, #start-race:hover, #start-mistakes:hover:not(:disabled), #question #yes:hover, #pgn-read:hover, #pgn-copy:hover, #look .close:hover { background: #ffe58a; }
 nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-account:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #practice-back:focus-visible, #profile-back:focus-visible, .actions button:focus-visible, .pair button:focus-visible, .cards button:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
-dialog { border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
+dialog { color-scheme: light; border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }
 dialog button { padding: 0 18px; }
 #choices button { padding: 4px; }
@@ -350,7 +350,7 @@ dialog button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2p
 #account #rename { margin-bottom: 20px; }
 #account label { display: block; font-weight: 600; }
 #account input { width: 100%; min-height: 44px; margin: 4px 0 12px; padding: 6px 12px; border: 1px solid #7d8fb5; border-radius: 6px; background: #fff; color: var(--night); font: 16px/1.4 Figtree, system-ui, sans-serif; }
-#account #account-message { margin: 14px 0 6px; font-weight: 600; }
+#account #account-message { padding: 10px 12px; border-left: 4px solid var(--gold); background: #fff; font-weight: 600; }
 dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 #choices { display: flex; gap: 8px; }
 #choices button { width: 64px; height: 64px; padding: 4px; background: var(--dark); }

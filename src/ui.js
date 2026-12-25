@@ -1744,6 +1744,7 @@ async function accountStep(step) {
     }
   } catch (error) {
     accountNote((await import('./login.js')).loginMessage(error));
+    $('account').scrollTop = 0;
   }
   for (const button of buttons) button.disabled = false;
 }

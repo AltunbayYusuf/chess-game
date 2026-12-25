@@ -34,13 +34,18 @@ const MESSAGES = {
   'weak-password': 'Kies een langer wachtwoord, van minstens 6 tekens.',
   'password-does-not-meet-requirements': 'Kies een sterker wachtwoord.',
   'too-many-requests': 'Te vaak geprobeerd. Wacht even en probeer het dan opnieuw.',
+  'network-request-failed': 'Geen verbinding met de server. Kijk of je internet hebt. Een adblocker kan dit ook tegenhouden.',
   'popup-blocked': 'Je browser hield het venster van Google tegen. Sta pop-ups toe en probeer het opnieuw.',
   'popup-closed-by-user': '',
   'cancelled-popup-request': '',
   'operation-not-allowed': 'Deze manier van inloggen staat nog niet aan.',
   'unauthorized-domain': 'Inloggen met Google is voor deze website nog niet aangezet.',
 };
-export const loginMessage = (error) => MESSAGES[error?.code?.replace('auth/', '')] ?? 'Dat lukte niet. Kijk of je internet hebt en probeer het opnieuw.';
+export function loginMessage(error) {
+  const code = error?.code?.replace('auth/', '');
+  // Een onbekende fout noemen we bij naam, zodat hij te vinden is.
+  return MESSAGES[code] ?? `Dat lukte niet. Herlaad de pagina en probeer het opnieuw. (${code ?? error?.name ?? 'onbekend'})`;
+}
 
 // fixed: een gebruikersnaam waarmee je inlogt, kun je niet veranderen.
 function welcome({ user }) {
