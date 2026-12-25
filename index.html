@@ -14,7 +14,7 @@
 <script>
 // GitHub laat browsers elk bestand 10 minuten bewaren. Met de versie in elk adres horen de
 // bestanden altijd bij elkaar, ook vlak na een wijziging. Bijwerken met `npm run stamp`.
-const VERSION = '149d65c188', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
+const VERSION = 'e47258a1f6', FILES = 'account arrows bot-worker bot clock coach cup daily-puzzles endgames engine firebase-config firebase friends-view friends game games-view group groups history install lessons login look mate-show medals mistakes online opening-names openings pgn pieces practice-view profile-view progress puzzles race-puzzles rating review river room sky sound thinker ui variants week';
 const suffix = location.hostname.endsWith('.github.io') ? `?v=${VERSION}` : '';
 if (suffix) {
   const imports = Object.fromEntries(FILES.split(' ').map((name) => [`./src/${name}.js`, `./src/${name}.js${suffix}`]));
@@ -249,6 +249,13 @@ document.write(`<link rel="stylesheet" href="style.css${suffix}"><script type="m
   <button type="button" id="finished-review">Partijreview</button>
   <button type="button" id="finished-again">Nog een keer</button>
   <button type="button" class="close">Sluiten</button>
+</dialog>
+<dialog id="leave" aria-labelledby="leave-title">
+  <h2 id="leave-title">Je partij is nog bezig</h2>
+  <p id="leave-text"></p>
+  <button type="button" class="close">Doorspelen</button>
+  <button type="button" id="leave-draw">Remise voorstellen</button>
+  <button type="button" id="leave-resign">Opgeven</button>
 </dialog>
 <dialog id="question" aria-labelledby="question-title">
   <h2 id="question-title"></h2>

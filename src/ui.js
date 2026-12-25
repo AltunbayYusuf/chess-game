@@ -287,8 +287,11 @@ function render() {
   $('new').hidden = Boolean(puzzle || review);
   $('review').hidden = !playing || online?.watching || !status.over || !game.moves.length;
   $('draw').hidden = $('resign').hidden = !playing || status.over || !game.moves.length;
-  $('draw').disabled = (!online && botTurn()) || drawAsked === game.moves.length;
-  $('draw').textContent = online && drawOffered() ? 'Remise aannemen' : 'Remise voorstellen';
+  const asked = online ? offerStands(drawAsked, opponent(online.you)) : drawAsked === game.moves.length;
+  $('draw').disabled = (!online && botTurn()) || (asked && !(online && drawOffered()));
+  $('draw').textContent = online && drawOffered() ? 'Remise aannemen' : online && asked ? 'Remise voorgesteld' : 'Remise voorstellen';
+  $('draw').classList.toggle('offered', Boolean(online && drawOffered()));
+  if ($('leave').open) renderLeave();
   $('invite').hidden = !online || online.waiting || online.state.full || Boolean(puzzle || review || drill);
   if (online && playing) $('new').hidden = !status.over || Boolean(online.watching || online.cup);
   if (online?.watching) $('draw').hidden = $('resign').hidden = true;
@@ -454,6 +457,7 @@ function finishMatch() {
   dropPiece();
   dialog.close();
   question.close();
+  $('leave').close();
   selected = null;
   premove = null;
   if (!muted) playSound('end');
@@ -467,12 +471,12 @@ function finishMatch() {
 // dan vervangt de nieuwe afloop de oude.
 function recordGame() {
   const { over, reason, winner } = game.status;
+  if (over && online && !online.watching) forgetOnline(); // ook na nul zetten: anders opent hij steeds opnieuw
   if (!over || game.moves.length < 2 || online?.watching) return;
   if (drill) {
     if (drillPassed(game.status)) savePractice({ endgames: [drill.id] });
     return;
   }
-  if (online) forgetOnline();
   games = saveGame(games, {
     id: gameId, at: Date.now(), moves: game.moves.map((m) => m.id).join(' '),
     ending: game.ending, reason, winner, minutes, increment, bot,
@@ -898,7 +902,34 @@ const backView = () => {
   if (online?.cup) return 'cup';
   return puzzle ? { level: 'puzzles', day: 'menu' }[puzzle.kind] ?? 'practice' : 'menu';
 };
+// Uit een online partij kom je pas als die klaar is: eerst opgeven of remise.
+const mustFinish = () => Boolean(online && !online.watching && online.state.full && !game.status.over && !review && !puzzle && !drill);
+function renderLeave() {
+  if (!mustFinish()) {
+    $('leave').close();
+    return;
+  }
+  const offered = drawOffered();
+  $('leave-text').textContent = offered ? `${rivalName()} stelt remise voor. Neem je dat aan, dan is de partij klaar.`
+    : $('draw').disabled ? `Je hebt remise voorgesteld. Neemt ${rivalName()} dat aan, dan is de partij klaar.`
+      : 'Je kunt pas terug als de partij klaar is. Geef op, of stel remise voor.';
+  $('leave-draw').textContent = $('draw').textContent;
+  $('leave-draw').disabled = $('draw').disabled;
+}
+$('leave-draw').addEventListener('click', () => { if (mustFinish()) $('draw').click(); });
+$('leave-resign').addEventListener('click', () => {
+  $('leave').close();
+  if (!mustFinish() || checkTime()) return;
+  game.resign(online.you);
+  finishMatch();
+});
+
 $('to-menu').addEventListener('click', () => {
+  if (mustFinish()) {
+    renderLeave();
+    $('leave').showModal();
+    return;
+  }
   const view = backView();
   if (view === 'game') closeSide();
   if (view === 'cup') enterCup(online.cup);
@@ -1074,7 +1105,7 @@ $('modes').addEventListener('click', (event) => {
   else if (setup.opponent === 'online') hostOnline(Number(button.dataset.minutes));
   else startGame(Number(button.dataset.minutes), setup.increment, null, setup.variant);
 });
-$('resume').addEventListener('click', () => (!online && storedOnline()?.code ? enterRoom(storedOnline().code) : show('game')));
+$('resume').addEventListener('click', () => (!online && storedOnline()?.code ? resumeOnline() : show('game')));
 
 // Online
 $('online-choice').hidden = !hasServer;
@@ -1083,10 +1114,10 @@ renderSetup();
 
 function storedOnline() {
   const stored = hasServer ? loadLocal(ONLINE_KEY) : null;
-  return stored && { code: validCode(stored.code) ? stored.code : null, name: typeof stored.name === 'string' ? stored.name : '' };
+  return stored && { code: validCode(stored.code) ? stored.code : null, name: typeof stored.name === 'string' ? stored.name : '', cup: validCode(stored.cup) ? stored.cup : null };
 }
 const yourName = () => $('online-name').value.trim().slice(0, 20) || 'Speler';
-const rememberOnline = (code) => saveLocal(ONLINE_KEY, { code, name: yourName() });
+const rememberOnline = (code, cup = storedOnline()?.cup) => saveLocal(ONLINE_KEY, { code, name: yourName(), ...(code && cup ? { cup } : {}) });
 const forgetOnline = () => rememberOnline(null);
 // Zonder eerder gekozen naam: je voornaam bij Google, maar nooit je e-mailadres.
 const firstName = () => (getOwner()?.name ?? '@').split(' ')[0];
@@ -1144,6 +1175,13 @@ async function enterRoom(code, extra) {
   }
 }
 
+// Terug in de online partij die nog liep, bijvoorbeeld nadat je de app hebt gesloten.
+function resumeOnline() {
+  const { code, cup: from } = storedOnline();
+  toast('Je online partij gaat open.');
+  return enterRoom(code, from ? { cup: from } : {});
+}
+
 async function rematch() {
   const { room, state, you } = online;
   $('new').disabled = true;
@@ -1178,13 +1216,14 @@ function openRoom(room, extra = {}) {
       premove = null;
       clock = minutes ? new Clock(minutes, null, increment * 1000) : null;
       flipped = online.you === 'b';
-      if (!extra.watching) rememberOnline(room.code);
+      if (!extra.watching) rememberOnline(room.code, extra.cup ?? null);
       $('invite-link').value = `${location.origin}${location.pathname}?partij=${room.code}`;
       for (const move of state.moves.slice(0, -1)) game.play(move.id);
       show('game');
     } else if (online?.room !== room && parked?.online?.room !== room) return;
     const match = online?.room === room ? online : parked.online;
     hearPhrases(match.state, state, match.you);
+    const newOffer = state.draw && state.draw.by !== match.you && match.you && state.draw.ply !== match.state.draw?.ply;
     match.state = state;
     if (state.full && match.stop) {
       match.stop();
@@ -1192,6 +1231,7 @@ function openRoom(room, extra = {}) {
       if (parked) toast('Je tegenstander is er!');
     }
     if (online === match) applyRoom();
+    if (newOffer && online === match && !game.status.over && drawOffered()) toast(`${rivalName()} stelt remise voor.`);
     if (state.full && match.you) clan?.record(room.code, state.ids[opponent(match.you)]);
     shareCard();
   });
@@ -1270,9 +1310,16 @@ function sendMove(id) {
   });
 }
 
+// Een remisevoorstel geldt tot de ander zelf een zet doet; dan speelt hij dus door.
+// ply: na hoeveel zetten het voorstel kwam, side: wie erop mag antwoorden.
+function offerStands(ply, side) {
+  if (ply < 0) return false;
+  const answers = (ply % 2 ? 'b' : 'w') === side ? ply : ply + 1;
+  return game.moves.length <= answers;
+}
 const drawOffered = () => {
   const { draw } = online.state;
-  return Boolean(draw) && draw.by !== online.you && draw.ply === game.moves.length;
+  return Boolean(draw) && draw.by !== online.you && offerStands(draw.ply, online.you);
 };
 
 async function copyLink(field, done) {
@@ -1289,7 +1336,7 @@ $('invite-copy').addEventListener('click', () => copyLink($('invite-link'), 'Lin
 // Wie op een uitnodiging klikt, vult alleen een naam in.
 const invited = new URLSearchParams(location.search).get('partij');
 if (invited) history.replaceState(null, '', location.pathname);
-if (validCode(invited) && hasServer) {
+if (validCode(invited) && hasServer && invited !== storedOnline()?.code) {
   $('join-name').value = storedOnline()?.name ?? '';
   $('join').showModal();
 }
@@ -2590,7 +2637,7 @@ $('rename').addEventListener('submit', (event) => {
   accountStep(async ({ chooseName }) => {
     await chooseName($('username').value.trim(), $('name-password').value);
     // Zo heet je voortaan ook bij online partijen.
-    saveLocal(ONLINE_KEY, { code: storedOnline()?.code ?? null, name: getOwner().name });
+    saveLocal(ONLINE_KEY, { ...storedOnline(), name: getOwner().name });
     return true;
   });
 });
@@ -2645,6 +2692,7 @@ function show(view) {
   peek = null;
   stopWalk();
   $('finished').close();
+  $('leave').close();
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
   for (const name of ['friends', 'group', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;
@@ -2704,7 +2752,9 @@ addEventListener('resize', () => { clearTimeout(paintTimer); paintTimer = setTim
 
 show('menu');
 startFriends();
-if (validCode(cupCode) && hasServer) enterCup(cupCode);
-if (validCode(groupParam) && hasServer && !circle) show('friends');
+// Een online partij die nog loopt gaat meteen weer open, tenzij je net op een andere uitnodiging klikte.
+if (storedOnline()?.code && !$('join').open) resumeOnline();
+else if (validCode(cupCode) && hasServer) enterCup(cupCode);
+if (validCode(groupParam) && hasServer && !circle && !storedOnline()?.code) show('friends');
 paint();
 if (!muted) loadSounds().catch(() => {});
