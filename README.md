@@ -16,7 +16,8 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 
 - Tegen een bot met tien niveaus en vier karakters, of met twee spelers op één scherm
 - Menu met 1, 3, 5, 10 of 15 minuten per persoon, of vrij spel zonder klok, met 0 tot 10 seconden extra per zet
-- Partij nakijken: per zet een oordeel, een betere zet en je nauwkeurigheid
+- Partijreview na elke partij: een coach loopt door de zetten en zegt wat een boekzet, beste zet, briljante zet, gemiste kans, fout of blunder is
+- Tijdens het spelen terugbladeren met grote pijlen, zonder de partij te veranderen
 - Afgelopen partijen terugkijken, met resultaten per niveau
 - Opgeven, remise voorstellen, een zet klaarzetten terwijl de bot denkt, en pijlen tekenen met de rechtermuisknop
 - Chess960 en drie keer schaak
@@ -61,6 +62,7 @@ De regels zorgen dat iedereen alleen bij de eigen voortgang kan, dat alleen de t
 | `src/bot-worker.js` | Laat de bot naast de pagina rekenen |
 | `src/thinker.js` | Stelt vragen aan de bot en breekt ze af |
 | `src/review.js` | Beoordeelt zetten bij het nakijken |
+| `src/coach.js` | Vertelt bij het nakijken waarom een zet goed of slecht is |
 | `src/history.js` | Bewaart partijen en telt resultaten |
 | `src/lessons.js` | De lessen voor beginners |
 | `src/week.js` | Rekent het weekoverzicht uit |

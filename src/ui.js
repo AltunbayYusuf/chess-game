@@ -18,6 +18,7 @@ import { LESSONS, goodMoves } from './lessons.js';
 import { applyLook, boardsHtml, loadLook, piecesHtml, saveLook, shapesHtml, showsHtml } from './look.js';
 import { animateKings, fallSide, startMateShow, stopMateShow } from './mate-show.js';
 import { earnedMedals } from './medals.js';
+import { explain } from './coach.js';
 import { mergeMistakes, mistakesFrom, recordKey, yourSide } from './mistakes.js';
 import { OPENINGS } from './openings.js';
 import { readPgn, writePgn } from './pgn.js';
@@ -29,7 +30,7 @@ import { PUZZLES, THEMES } from './puzzles.js';
 import { RACE_PUZZLES } from './race-puzzles.js';
 import { ratingHistory } from './rating.js';
 import { PHRASES, readRoom, roomClock, roomMoves, validCode } from './room.js';
-import { LABELS, accuracy, judge, winChance } from './review.js';
+import { KINDS, accuracy, judge, kindOf, winChance } from './review.js';
 import { createRiver } from './river.js';
 import { paintSky } from './sky.js';
 import { buzz, loadSounds, playSound, soundFor } from './sound.js';
@@ -101,6 +102,7 @@ let notice = ''; // antwoord op een remisevoorstel, tot de volgende zet
 let drawAsked = -1; // bij hoeveel zetten je het laatst remise voorstelde
 let puzzle = null; // de puzzel op het bord, of null bij een gewone partij
 let review = null; // de partij die je nakijkt, of null
+let peek = null; // bij welke zet je tijdens het spelen terugkijkt, of null voor de stelling van nu
 let online = null; // { room, state, you, ... } van een online partij, of null
 let drill = null; // het eindspel dat je oefent, of null
 let race = null; // de lopende puzzelrace, of null
@@ -185,9 +187,20 @@ function save() {
 // Een stuk dat je nu mag oppakken: van wie aan zet is. Denkt de bot na, dan mag je met je
 // eigen stukken alvast een zet klaarzetten.
 function isOwn(sq) {
-  if (review || coach?.trying || online?.watching || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
+  if (review || peeking() || coach?.trying || online?.watching || (online && !online.state.full) || (puzzle && (puzzle.done || puzzle.waiting || game.position.turn !== puzzle.side))) return false;
   const piece = game.position.board[sq];
   return Boolean(piece) && colorOf(piece) === (yourColor() ?? game.position.turn);
+}
+
+// Bij welke zet het bord staat: tijdens het spelen kun je terugbladeren zonder iets te veranderen.
+const peeking = () => !review && peek !== null && peek < game.moves.length;
+const shownIndex = () => (review ? review.index : peeking() ? peek : game.moves.length);
+
+// Het bord krijgt een gouden rand zolang jij aan zet bent.
+function yourMove() {
+  if (review || game.status.over || online?.watching || (online && !online.state.full)) return false;
+  if (puzzle) return !puzzle.done && !puzzle.waiting && !race?.over && game.position.turn === puzzle.side;
+  return !rivalTurn();
 }
 
 const targetsFrom = (sq) => {
@@ -211,7 +224,7 @@ const playerName = (side) => {
 
 // Wat er op het bord staat: de laatste stelling, of bij het nakijken de zet die je bekijkt.
 function shown() {
-  if (review) return { position: game.positions[review.index], lastMove: game.moves[review.index - 1] ?? null, status: game.status };
+  if (review || peeking()) return { position: game.positions[shownIndex()], lastMove: game.moves[shownIndex() - 1] ?? null, status: game.status };
   if (coach?.trying) return { position: applyMove(game.position, coach.trying), lastMove: coach.trying, status: game.status };
   return game;
 }
@@ -223,6 +236,9 @@ function render() {
 
   // Na schaakmat ligt de verliezende koning om; bij nakijken alleen bij de laatste zet.
   const mated = status.reason === 'checkmate' && !race && position === game.position ? checked : -1;
+  const live = !review && !peeking();
+  const kind = review && review.kinds[review.index - 1];
+  board.classList.toggle('yours', yourMove());
   const champion = mated < 0 ? -1 : position.board.indexOf(position.turn === 'w' ? 'k' : 'K');
 
   squares.forEach((button, i) => {
@@ -238,8 +254,9 @@ function render() {
     if (sq === mated) classes.push('fallen');
     if (sq === champion) classes.push('champion');
     button.style.setProperty('--side', fallSide(i));
-    if (puzzle?.marked.includes(sq)) classes.push('hint');
-    if (premove && (sq === premove.from || sq === premove.to)) classes.push('premove');
+    if (live && puzzle?.marked.includes(sq)) classes.push('hint');
+    if (kind && classes.includes('last')) classes.push('judged', kind);
+    if (live && premove && (sq === premove.from || sq === premove.to)) classes.push('premove');
     if (!status.over && isOwn(sq)) classes.push('movable');
     if (press?.lifted && sq === press.from) classes.push('lifted');
     button.className = classes.join(' ');
@@ -249,7 +266,8 @@ function render() {
       + (target ? ', mogelijke zet' : ''));
     button.innerHTML = (i % 8 === 0 ? `<span class="rank">${name[1]}</span>` : '')
       + (i >= 56 ? `<span class="file">${name[0]}</span>` : '')
-      + (piece ? pieceSvg(piece) : '');
+      + (piece ? pieceSvg(piece) : '')
+      + (kind && sq === (lastMove.castle ? position.board.indexOf(position.turn === 'w' ? 'k' : 'K') : lastMove.to) ? badge(kind) : '');
   });
 
   if (mated >= 0) {
@@ -279,7 +297,8 @@ function render() {
   $('resign').textContent = waiting ? 'Stop met wachten' : 'Opgeven';
   $('say').hidden = !online || !playing || online.watching || !online.state.full;
   if ($('say').hidden) showPhrases(false);
-  $('previous').hidden = $('following').hidden = $('advantage').hidden = !review;
+  $('advantage').hidden = !review;
+  renderTravel();
   if (!review) $('mistake').hidden = true;
   $('pgn').hidden = !review;
   $('to-menu').textContent = BACK[backView()];
@@ -291,7 +310,7 @@ function render() {
 function renderArrows() {
   const all = marks.map((mark) => ({ ...mark, color: YOURS }));
   const advice = review && adviceFor(review.index);
-  const lesson = puzzle?.help && !puzzle.done && game.position.turn === puzzle.side && puzzle.line[game.moves.length];
+  const lesson = !peeking() && puzzle?.help && !puzzle.done && game.position.turn === puzzle.side && puzzle.line[game.moves.length];
   if (lesson) all.push({ from: squareIndex(lesson.slice(0, 2)), to: squareIndex(lesson.slice(2, 4)), color: ADVICE });
   if (advice) all.push({ from: squareIndex(advice.slice(0, 2)), to: squareIndex(advice.slice(2, 4)), color: ADVICE });
   $('arrows').innerHTML = arrowsSvg(all.map(({ from, to, color }) => ({ from: atPlace(from), to: atPlace(to), color })));
@@ -321,8 +340,12 @@ const reviewOutcome = (status) => {
 
 function renderStatus(status, turn) {
   if (review) {
-    $('status').textContent = reviewOutcome(status)[0];
-    $('detail').textContent = reviewText(status);
+    [$('status').textContent, $('detail').textContent] = reviewText(status);
+    return;
+  }
+  if (peeking() && !status.over) {
+    $('status').textContent = rivalTurn() ? 'Je kijkt terug' : 'Jij bent aan zet';
+    $('detail').textContent = `Je kijkt naar ${peek ? `zet ${peek} van ${game.moves.length}` : 'het begin'}. Tik op het bord om verder te spelen.`;
     return;
   }
   if (puzzle) {
@@ -357,21 +380,26 @@ function renderStatus(status, turn) {
 }
 
 function renderMoves() {
+  const cells = game.moves.map((m, i) => `<button type="button" data-index="${i + 1}"${peeking() && peek === i + 1 ? ' aria-current="true"' : ''}><b>${m.san}</b></button>`);
+  if (cells.length && game.positions[0].turn === 'b') cells.unshift('<b>…</b>'); // puzzel waarin zwart begint
   const rows = [];
-  const sans = game.moves.map((m) => m.san);
-  if (sans.length && game.positions[0].turn === 'b') sans.unshift('…'); // puzzel waarin zwart begint
-  for (let i = 0; i < sans.length; i += 2) {
-    rows.push(`<li><span>${i / 2 + 1}.</span><b>${sans[i]}</b><b>${sans[i + 1] ?? ''}</b></li>`);
-  }
+  for (let i = 0; i < cells.length; i += 2) rows.push(`<li><span>${i / 2 + 1}.</span>${cells[i]}${cells[i + 1] ?? ''}</li>`);
+  $('moves').innerHTML = rows.join('') || '<li class="empty">Nog geen zetten. Wit begint.</li>';
+  followMoves();
+}
+
+// Houdt de zet die je bekijkt in beeld in de lijst; anders de nieuwste.
+function followMoves() {
   const list = $('moves');
-  list.innerHTML = rows.join('') || '<li class="empty">Nog geen zetten. Wit begint.</li>';
-  list.scrollTop = list.scrollHeight;
+  const button = list.querySelector('[aria-current]');
+  if (button) list.scrollTop = button.offsetTop - list.clientHeight / 2;
+  else list.scrollTop = review || peeking() ? 0 : list.scrollHeight;
 }
 
 // Boven en onder het bord: naam, geslagen stukken en klok. Draait mee met het bord.
 function renderPlayers() {
   renderOpening();
-  const taken = game.moves.slice(0, review?.index).map((m) => m.captured).filter(Boolean)
+  const taken = game.moves.slice(0, shownIndex()).map((m) => m.captured).filter(Boolean)
     .sort((a, b) => VALUES[b.toLowerCase()] - VALUES[a.toLowerCase()]);
   for (const [place, side] of [['top', flipped ? 'w' : 'b'], ['bottom', flipped ? 'b' : 'w']]) {
     const score = review?.done ? accuracy(lossesOf(side)) : null;
@@ -454,7 +482,24 @@ function recordGame() {
   const last = ratingHistory(games).at(-1);
   ratingNote = last?.id === gameId ? `Je rating is nu ${last.rating} (${last.change >= 0 ? '+' : '−'}${Math.abs(last.change)}).` : '';
   celebrate();
+  offerReview();
 }
+
+// Na elke partij kun je hem meteen met de coach doorlopen. Eerst mag je het einde rustig zien.
+let offered = null;
+function offerReview() {
+  const id = gameId;
+  if (offered === id) return;
+  offered = id;
+  setTimeout(() => {
+    if (gameId !== id || !game.status.over || review || puzzle || drill || $('game').hidden || document.querySelector('dialog[open]')) return;
+    [$('finished-title').textContent, $('finished-text').textContent] = [$('status').textContent, $('detail').textContent];
+    $('finished-again').hidden = $('new').hidden;
+    $('finished').showModal();
+  }, game.status.reason === 'checkmate' ? 2800 : 900);
+}
+$('finished-review').addEventListener('click', () => { $('finished').close(); $('review').click(); });
+$('finished-again').addEventListener('click', () => { $('finished').close(); $('new').click(); });
 
 setInterval(() => {
   if (clock?.running && !checkTime()) renderClocks();
@@ -529,6 +574,7 @@ async function askCoach(id) {
 
 // Na elke zet in een partij, van jou, de bot of je vriend.
 function afterMove() {
+  peek = null;
   soundMove();
   clock?.press(Date.now());
   runClock();
@@ -619,6 +665,10 @@ board.addEventListener('pointerdown', (event) => {
   if (press || !event.isPrimary) return;
   const from = squareAt(event.clientX, event.clientY);
   if (from === null) return;
+  if (peeking()) {
+    goTo(game.moves.length); // eerst terug naar de stelling van nu
+    return;
+  }
   if (event.button === 2) {
     markFrom = from;
     board.setPointerCapture(event.pointerId);
@@ -709,6 +759,9 @@ function dropPiece() {
   press = null;
 }
 
+// Snel twee keer tikken mag op een gsm niet inzoomen. De zetten zelf lopen via de pointer-events.
+board.addEventListener('touchend', (event) => { if (event.cancelable) event.preventDefault(); });
+
 board.addEventListener('pointercancel', (event) => {
   if (event.pointerId !== press?.pointerId) return;
   dropPiece();
@@ -769,6 +822,7 @@ dialog.addEventListener('close', () => { pending = null; });
 $('undo').addEventListener('click', () => {
   cancelBot();
   premove = null;
+  peek = null;
   notice = '';
   game.undo();
   while (botTurn() && game.moves.length) game.undo(); // ook jouw eigen zet terug
@@ -835,8 +889,9 @@ $('new').addEventListener('click', (event) => {
 });
 
 // Waar de gele knop naartoe gaat.
-const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen', friends: 'Naar vrienden', cup: 'Naar het toernooi', group: 'Naar de groep' };
+const BACK = { menu: 'Naar het menu', games: 'Naar je partijen', puzzles: 'Naar de levels', practice: 'Naar oefenen', friends: 'Naar vrienden', cup: 'Naar het toernooi', group: 'Naar de groep', game: 'Terug naar je partij' };
 const backView = () => {
+  if (review?.fromGame) return 'game';
   if (review) return review.record.group ? 'group' : 'games';
   if (drill) return 'practice';
   if (online?.watching) return online.cup ? 'cup' : online.group ? 'group' : 'friends';
@@ -845,6 +900,7 @@ const backView = () => {
 };
 $('to-menu').addEventListener('click', () => {
   const view = backView();
+  if (view === 'game') closeSide();
   if (view === 'cup') enterCup(online.cup);
   else show(view);
 });
@@ -1301,6 +1357,7 @@ function puzzleReply(after) {
 
 function commitPuzzleMove(id) {
   game.play(id);
+  peek = null;
   selected = null;
   puzzle.marked = [];
   if (game.status.reason === 'checkmate' && !race) startMateShow(look.show);
@@ -1578,7 +1635,7 @@ $('practice').addEventListener('click', (event) => {
 let openingNames = null;
 function renderOpening() {
   const element = $('opening');
-  const count = review ? review.index : game.moves.length;
+  const count = shownIndex();
   const show = !puzzle && !drill && game.fen === START_FEN && count > 0;
   if (show && !openingNames) {
     import('./opening-names.js').then((module) => { openingNames = module; renderOpening(); }).catch(() => {});
@@ -2184,15 +2241,16 @@ $('to-daily').addEventListener('click', openDaily);
 // Nakijken: de bot waardeert elke stelling, en zo zie je per zet hoe goed die was.
 const reviews = new Map(); // al nagekeken partijen, zolang de pagina open is
 
-function openReview(record) {
+function openReview(record, fromGame = false) {
   parked ??= currentMatch();
   online = null; // staat nu in parked en loopt daar door
   drill = null;
   game = new Game(record.moves.split(' '), record.ending, record.fen);
   const key = recordKey(record);
-  review = reviews.get(key) ?? { record, scores: [], verdicts: [], done: false };
+  review = reviews.get(key) ?? { record, scores: [], verdicts: [], kinds: [], done: false };
   reviews.set(key, review);
-  review.index = game.moves.length;
+  review.index = 0;
+  review.fromGame = fromGame;
   bot = null;
   clock = null;
   minutes = 0;
@@ -2206,11 +2264,23 @@ function openReview(record) {
 
 async function analyseGame(current) {
   const moves = game.moves.map((m) => m.id);
+  let known = 0; // de zetten tot hier staan in de lijst met openingen
+  if (game.fen === START_FEN) {
+    openingNames ??= await import('./opening-names.js').catch(() => null);
+    if (review !== current) return;
+    if (openingNames) known = openingNames.bookMoves(game.positions.map(toFen));
+  }
   for (let i = current.scores.length; i <= moves.length; i++) {
     const score = await reviewThinker.ask({ kind: 'analyse', fen: game.fen, moves: moves.slice(0, i), time: REVIEW_TIME });
     if (review !== current) return;
     current.scores[i] = score;
-    if (i) current.verdicts[i - 1] = judge(moves[i - 1], current.scores[i - 1], score);
+    if (i) {
+      const verdict = current.verdicts[i - 1] = judge(moves[i - 1], current.scores[i - 1], score);
+      current.kinds[i - 1] = kindOf({
+        verdict, previous: current.verdicts[i - 2], before: current.scores[i - 1], after: score,
+        pos: game.positions[i - 1], move: game.moves[i - 1], known: i <= known,
+      });
+    }
     current.done = i === moves.length;
     if (current.done) saveMistakes({ scanned: [recordKey(current.record)], items: mistakesFrom(current.record, game, current.scores, current.verdicts) });
     render();
@@ -2223,21 +2293,47 @@ const isMistake = (verdict) => ['mistake', 'blunder'].includes(verdict?.label);
 
 // De betere zet, alleen als de gespeelde zet echt iets kostte.
 function adviceFor(index) {
-  const verdict = review.verdicts[index - 1];
-  return verdict && LABELS[verdict.label].sign ? review.scores[index - 1].best : null;
+  return KINDS[review.kinds[index - 1]]?.bad ? review.scores[index - 1].best : null;
 }
 
+const badge = (kind) => `<span class="badge ${kind}">${kind === 'book'
+  ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5.5C8 4 5 4 3 4.6v10.6c2-.6 5-.6 7 .9 2-1.5 5-1.5 7-.9V4.6C15 4 12 4 10 5.5zm0 0v10.6"/></svg>' : KINDS[kind].sign}</span>`;
+
+// Wat de coach zegt: [titel, uitleg].
 function reviewText(status) {
-  const { index, verdicts, scores } = review;
-  const busy = review.done ? '' : ` De bot kijkt je partij na: ${scores.length} van ${game.moves.length + 1}.`;
-  if (!index) return `Dit is het begin van de partij.${busy}`;
+  const { index, scores, kinds } = review;
+  const total = game.moves.length;
+  const [title, reason] = reviewOutcome(status);
+  if (!index) {
+    if (!review.done) return [title, `Ik kijk je partij na: ${scores.length} van ${total + 1}. Je kunt alvast beginnen.`];
+    return [title, `${reason} Ik heb alle ${total} zetten bekeken. Druk op Speel af, dan loop ik er met je doorheen.`];
+  }
   const move = game.moves[index - 1];
-  const end = index === game.moves.length ? `${reviewOutcome(status)[1]} ` : '';
-  const verdict = verdicts[index - 1];
-  if (!verdict) return `${end}${busy}`.trim();
-  const advice = adviceFor(index);
-  const better = advice && legalMoves(game.positions[index - 1]).find((m) => moveId(m) === advice);
-  return `${end}${move.san} is ${LABELS[verdict.label].text}.${better ? ` Beter was ${toSan(game.positions[index - 1], better)}.` : ''}${busy}`;
+  const kind = kinds[index - 1];
+  if (!kind) return [move.san, 'Over deze zet denk ik nog na.'];
+  const you = yourSide(review.record);
+  const side = sideOf(index - 1);
+  const name = (color) => ({ w: review.record.names?.w, b: review.record.names?.b }[color] ?? (review.record.bot?.color === color ? botName(review.record.bot) : SIDES[color]));
+  const text = explain({
+    kind, move, pos: game.positions[index - 1], next: game.positions[index], before: scores[index - 1], after: scores[index],
+    who: side === you ? null : name(side), rival: opponent(side) === you ? 'Jij' : name(opponent(side)),
+    opening: openingNames?.openingName(game.positions.slice(0, index + 1).map(toFen)),
+  });
+  return [`${move.san}: ${KINDS[kind].name.toLowerCase()}`, `${text}${index === total ? ` ${reason}` : ''}`];
+}
+
+// Hoe vaak elk oordeel voorkwam, voor jou en je tegenstander.
+function renderTally() {
+  const { index, kinds, done } = review;
+  $('tally').hidden = index > 0 || !kinds.length;
+  $('moves').hidden = !$('tally').hidden;
+  if ($('tally').hidden) return;
+  const sides = flipped ? ['b', 'w'] : ['w', 'b'];
+  const count = (kind, side) => kinds.filter((k, i) => k === kind && sideOf(i) === side).length;
+  const score = (side) => (done ? accuracy(lossesOf(side)) : null);
+  $('tally').innerHTML = `<thead><tr><td></td>${sides.map((side) => `<th scope="col">${playerName(side)}</th>`).join('')}</tr></thead><tbody>${
+    Object.entries(KINDS).map(([kind, { name }]) => `<tr><th scope="row">${badge(kind)}${name}</th>${sides.map((side) => `<td>${count(kind, side)}</td>`).join('')}</tr>`).join('')
+  }</tbody><tfoot><tr><th scope="row">Nauwkeurig</th>${sides.map((side) => `<td>${score(side) === null ? '…' : `${score(side)}%`}</td>`).join('')}</tr></tfoot>`;
 }
 
 // De lijst wordt één keer opgebouwd en daarna alleen bijgewerkt, zodat klikken blijft
@@ -2250,15 +2346,14 @@ function buildReviewMoves() {
 }
 
 function renderReview() {
-  const { index, verdicts, scores } = review;
+  const { index, kinds, scores } = review;
+  renderTally();
   $('moves').querySelectorAll('button').forEach((button, i) => {
-    const label = verdicts[i]?.label ?? '';
-    button.className = label;
-    button.querySelector('i').textContent = LABELS[label]?.sign ?? '';
+    const kind = kinds[i] ?? '';
+    if (button.className !== kind) button.querySelector('i').innerHTML = kind && badge(kind);
+    button.className = kind;
     button.toggleAttribute('aria-current', i + 1 === index);
   });
-  $('previous').disabled = index === 0;
-  $('following').disabled = index === game.moves.length;
   $('mistake').hidden = nextMistake() === null;
 
   const score = scores[index]?.score;
@@ -2269,18 +2364,71 @@ function renderReview() {
   $('advantage').setAttribute('aria-label', text ? `Voordeel voor wit: ${text}` : 'Voordeel nog niet bekend');
 }
 
-function goTo(index) {
-  const before = review.index;
-  review.index = Math.max(0, Math.min(game.moves.length, index));
+// De balk met de grote pijlen: bij het nakijken en ook tijdens het spelen.
+function renderTravel() {
+  const index = shownIndex();
+  const total = game.moves.length;
+  $('travel').hidden = Boolean(race) || (!review && !total);
+  if (!review) $('tally').hidden = !($('moves').hidden = false);
+  $('guide').hidden = $('walk').hidden = !review;
+  $('now').hidden = Boolean(review);
+  $('now').disabled = !peeking();
+  $('now').textContent = peeking() ? 'Naar nu' : 'Nu';
+  $('previous').disabled = index === 0;
+  $('following').disabled = index === total;
+  $('walk').textContent = walking ? 'Pauze' : index === total ? 'Opnieuw' : 'Speel af';
+  $('game').classList.toggle('reviewing', Boolean(review));
+  if (review && !$('guide').innerHTML) $('guide').innerHTML = pieceSvg('N');
+}
+
+// Naar een zet van de partij op het bord; tijdens het spelen alleen om te kijken.
+function goTo(index, byCoach = false) {
+  if (race || coach?.trying) return;
+  if (!byCoach) stopWalk();
+  const before = shownIndex();
+  const next = Math.max(0, Math.min(game.moves.length, index));
+  if (review) review.index = next;
+  else peek = next === game.moves.length ? null : next;
+  dropPiece();
+  selected = null;
   // Vooruit klinkt elke zet zoals toen hij gespeeld werd; terug is het gewoon een stuk dat je neerzet.
-  if (review.index > before) playKind(soundFor(game.moves[review.index - 1], gameStatus(game.positions.slice(0, review.index + 1))));
-  else if (review.index < before) playKind('move');
+  if (next > before) playKind(soundFor(game.moves[next - 1], gameStatus(game.positions.slice(0, next + 1))));
+  else if (next < before) playKind('move');
   marks = [];
   render();
-  const button = $('moves').querySelector('[aria-current]');
-  if (button) $('moves').scrollTop = button.offsetTop - $('moves').clientHeight / 2;
-  else $('moves').scrollTop = 0;
+  followMoves();
 }
+
+// De coach speelt de partij zelf af en geeft je bij elke zet tijd om te lezen.
+let walking = null;
+function stopWalk() {
+  clearTimeout(walking);
+  walking = null;
+}
+function walk() {
+  walking = null;
+  if (!review || review.index === game.moves.length) return render();
+  // Nog niet nagekeken? Dan wacht de coach daar even op.
+  if (!review.kinds[review.index]) {
+    walking = setTimeout(walk, 300);
+    return;
+  }
+  walking = setTimeout(walk, 0); // zo staat er meteen Pauze op de knop
+  goTo(review.index + 1, true);
+  clearTimeout(walking);
+  walking = setTimeout(walk, Math.min(7000, 1300 + $('detail').textContent.length * 45));
+}
+$('walk').addEventListener('click', () => {
+  if (walking) {
+    stopWalk();
+    render();
+    return;
+  }
+  if (review.index === game.moves.length) review.index = 0;
+  walk();
+  render();
+});
+$('now').addEventListener('click', () => goTo(game.moves.length));
 
 // Tegen de bot zoeken we alleen jouw eigen fouten. Na de laatste begint het weer vooraan.
 function nextMistake() {
@@ -2293,16 +2441,17 @@ $('moves').addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (button) goTo(Number(button.dataset.index));
 });
-$('previous').addEventListener('click', () => goTo(review.index - 1));
-$('following').addEventListener('click', () => goTo(review.index + 1));
+$('previous').addEventListener('click', () => goTo(shownIndex() - 1));
+$('following').addEventListener('click', () => goTo(shownIndex() + 1));
 $('mistake').addEventListener('click', () => goTo(nextMistake()));
 $('review').addEventListener('click', () => {
   const record = games.find((r) => r.id === gameId);
-  if (record) openReview(record);
+  if (record) openReview(record, true);
 });
 addEventListener('keydown', (event) => {
-  if (!review || event.altKey || event.ctrlKey || event.metaKey) return;
-  const target = { ArrowLeft: review.index - 1, ArrowRight: review.index + 1, Home: 0, End: Infinity }[event.key];
+  if ($('game').hidden || !game.moves.length || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target.closest?.('input, dialog')) return;
+  const target = { ArrowLeft: shownIndex() - 1, ArrowRight: shownIndex() + 1, Home: 0, End: Infinity }[event.key];
   if (target === undefined) return;
   event.preventDefault();
   goTo(target);
@@ -2488,6 +2637,9 @@ function show(view) {
   }
   document.body.dataset.view = view;
   visits++;
+  peek = null;
+  stopWalk();
+  $('finished').close();
   $('menu').hidden = view !== 'menu';
   $('puzzles').hidden = view !== 'puzzles';
   for (const name of ['friends', 'group', 'cup', 'games', 'practice', 'profile']) $(name).hidden = view !== name;

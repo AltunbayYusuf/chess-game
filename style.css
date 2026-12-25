@@ -22,7 +22,8 @@ body, [data-pieces=classic] { --white-fill: #fffdf6; --white-line: #0d1b44; --bl
 [data-pieces=ivory] { --white-fill: #fbeed2; --white-line: #4b2a12; --black-fill: #55301a; --black-line: #f0d9b4; }
 [data-pieces=gold] { --white-fill: #f8d264; --white-line: #3d2a05; --black-fill: #14265c; --black-line: #f3d98c; }
 [data-pieces=contrast] { --white-fill: #fff; --white-line: #111; --black-fill: #111; --black-line: #fff; }
-* { box-sizing: border-box; min-width: 0; }
+/* manipulation: wel scrollen en knijpen, maar twee keer snel tikken zoomt niet in. */
+* { box-sizing: border-box; min-width: 0; touch-action: manipulation; }
 [hidden] { display: none !important; }
 html { background: var(--night); }
 body { margin: 0; color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; }
@@ -286,13 +287,18 @@ time.low.running { background: #d8402f; color: #fff; }
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999;
+  touch-action: pan-y;
+  box-shadow: 0 0 0 4px #2c4a8c, 0 18px 40px 6px #060f2999;
+  transition: box-shadow .15s;
 }
+/* Goud betekent: jij bent aan zet. */
+#board.yours { box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999; }
 .square {
   position: relative;
   aspect-ratio: 1;
   padding: 0;
   border: 0;
+  touch-action: pan-y;
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -303,6 +309,21 @@ time.low.running { background: #d8402f; color: #fff; }
 .dark { background: var(--grain) var(--board-dark); color: var(--on-dark); }
 .light.last { background: #fbe08c; }
 .dark.last { background: #dfb443; }
+/* Bij het nakijken kleurt de zet mee met het oordeel van de coach. */
+.brilliant { --kind: #12958c; }
+.best { --kind: #3f8a35; }
+.good { --kind: #6c9440; }
+.book { --kind: #93683c; }
+.inaccuracy { --kind: #f2c230; }
+.mistake { --kind: #d9721a; }
+.miss { --kind: #d8485f; }
+.blunder { --kind: #b81f24; }
+.light.judged { background: color-mix(in srgb, var(--kind) 50%, #fff); }
+.dark.judged { background: color-mix(in srgb, var(--kind) 75%, #fff); }
+.badge { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--kind); color: #fff; font: 700 13px/1 Figtree, system-ui, sans-serif; }
+.badge.inaccuracy { color: var(--night); }
+.badge svg { width: 72%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.square .badge { position: absolute; z-index: 2; top: 2%; right: 2%; width: 36%; height: 36%; font-size: clamp(9px, 1.5vmin, 17px); box-shadow: 0 0 0 2px #fff, 0 2px 5px #060f2999; pointer-events: none; }
 .square.selected { background: var(--gold); }
 .light.premove { background: #f0a58c; }
 .dark.premove { background: #cf7457; }
@@ -380,9 +401,34 @@ header p { margin: 8px 0 0; color: var(--soft); }
 #moves button:hover { background: var(--panel-hover); }
 #moves button[aria-current] { background: var(--light); color: var(--night); }
 #moves i { font-style: normal; }
-#moves .inaccuracy:not([aria-current]) { color: var(--gold); }
-#moves .mistake:not([aria-current]) { color: #ffab66; }
-#moves .blunder:not([aria-current]) { color: #ff9d8f; }
+#moves button { align-items: center; }
+#moves .badge { width: 20px; height: 20px; font-size: 11px; vertical-align: middle; }
+/* Grote pijlen om door de zetten te bladeren. */
+#travel { flex: none; display: grid; grid-template-columns: 1fr minmax(88px, auto) 1fr; gap: 8px; }
+#travel button { min-height: 58px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--panel); color: var(--ink); font: 600 16px/1.2 Figtree, system-ui, sans-serif; cursor: pointer; }
+#travel button:hover:not(:disabled) { background: var(--panel-hover); }
+#travel button:disabled { cursor: default; color: var(--soft); }
+#travel svg { display: block; width: 52px; height: 36px; margin: auto; fill: var(--gold); }
+#travel button:disabled svg { opacity: .3; }
+#travel :is(#walk, #now:not(:disabled)) { background: var(--gold); color: var(--night); }
+#travel :is(#walk, #now:not(:disabled)):hover { background: #ffe58a; }
+#travel button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#tally { border-collapse: collapse; border-radius: 6px; background: var(--panel); font-variant-numeric: tabular-nums; }
+#tally :is(th, td) { padding: 4px 12px; font-weight: 600; text-align: center; }
+#tally th[scope=row] { font-weight: 400; text-align: left; }
+#tally thead :is(th, td) { padding-top: 10px; }
+#tally .badge { margin-right: 10px; vertical-align: middle; }
+#tally tfoot :is(th, td) { padding-block: 6px 10px; border-top: 1px solid #3a5796; }
+/* De coach: een paard dat bij elke zet vertelt wat het ervan vindt. */
+.reviewing header { display: grid; grid-template-columns: 60px 1fr; column-gap: 14px; align-content: start; min-height: 170px; }
+.reviewing header > * { grid-column: 2; }
+#guide { grid-column: 1; grid-row: 1 / span 3; align-self: start; width: 60px; height: 60px; border-radius: 50%; background: var(--dark); box-shadow: 0 0 0 3px var(--gold); }
+.reviewing header h1 { font-size: 26px; }
+#finished { width: min(400px, calc(100% - 24px)); text-align: center; }
+#finished h2 { margin: 0; font: 600 30px/1.15 Fraunces, Georgia, serif; }
+#finished p { margin: 8px 0 14px; }
+#finished button { display: block; width: 100%; margin-top: 8px; }
+#finished #finished-review { background: var(--gold); color: var(--night); }
 /* Wie er beter staat: het lichte deel is de winstkans van wit. */
 #advantage { position: relative; flex: none; height: 28px; border-radius: 6px; background: linear-gradient(90deg, var(--light) var(--white, 50%), #071233 0); box-shadow: 0 0 0 2px var(--gold); }
 #advantage span { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -496,6 +542,9 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
     padding-top: 8px;
     text-align: center;
   }
+  .reviewing header { grid-template-columns: 52px 1fr; column-gap: 12px; align-content: center; min-height: max(150px, calc((100svh - 100vw + 12px - 2 * var(--row)) / 2 - 12px)); text-align: left; }
+  .reviewing header h1 { font-size: 22px; }
+  #guide { width: 52px; height: 52px; }
   header h1 { font-size: 28px; }
   header p { margin-top: 4px; font-size: 15px; line-height: 1.35; text-wrap: balance; }
   #detail { min-height: 2.7em; }

@@ -5986,3 +5986,6 @@ export function openingName(fens) {
   }
   return null;
 }
+
+// Hoeveel zetten van het begin nog bekende openingszetten zijn: tot de laatste stelling met een naam.
+export const bookMoves = (fens) => fens.findLastIndex((fen) => byPosition.has(fen.split(' ').slice(0, 2).join(' ')));
