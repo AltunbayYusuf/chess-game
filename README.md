@@ -32,4 +32,4 @@ Open daarna http://localhost:3000. De tests draai je met `npm test`.
 | `src/pieces.js` | De tekeningen van de stukken |
 | `src/sound.js` | Kiest en speelt het geluid |
 | `sounds/` | Houtopnames van Kenney (CC0) |
-| `test/engine.test.js` | Tests van de regels |
+| `test/` | Tests van de regels en de geluidskeuze |

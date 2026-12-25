@@ -8,7 +8,13 @@ const SOUNDS = {
   move: [{ delay: 0, volume: 0.8, rate: 1 }],
   capture: [{ delay: 0, volume: 0.45, rate: 1.35 }, { delay: 0.08, volume: 0.9, rate: 0.95 }],
   castle: [{ delay: 0, volume: 0.75, rate: 1 }, { delay: 0.16, volume: 0.7, rate: 1.06 }],
-  firm: [{ delay: 0, volume: 1, rate: 0.85 }],
+  // Schaak: het stuk komt neer, daarna twee hoge klopjes als waarschuwing.
+  check: [{ delay: 0, volume: 0.8, rate: 1 }, { delay: 0.15, volume: 0.9, rate: 1.7 },
+    { delay: 0.26, volume: 1, rate: 2.2 }],
+  // Schaakmat: hetzelfde signaal, afgesloten met een zware slag.
+  checkmate: [{ delay: 0, volume: 0.8, rate: 1 }, { delay: 0.15, volume: 0.9, rate: 1.7 },
+    { delay: 0.26, volume: 1, rate: 2.2 }, { delay: 0.5, volume: 1.2, rate: 0.7 }],
+  draw: [{ delay: 0, volume: 1, rate: 0.85 }],
 };
 
 let context = null;
@@ -27,7 +33,8 @@ export function loadSounds() {
 }
 
 export function soundFor(move, status) {
-  if (status.over || status.check) return 'firm';
+  if (status.over) return status.check ? 'checkmate' : 'draw';
+  if (status.check) return 'check';
   if (move.captured) return 'capture';
   return move.castle ? 'castle' : 'move';
 }
