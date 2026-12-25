@@ -15,9 +15,9 @@ test('elke soort zet krijgt het juiste geluid', () => {
   assert.equal(soundAfter('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'a7a6', 'e1g1'), 'castle');
 });
 
-test('schaak gaat voor slaan, en schaakmat klinkt als schaak', () => {
+test('slaan met schaak laat beide horen, en schaakmat klinkt als schaak', () => {
   assert.equal(soundAfter('e2e4', 'f7f6', 'd1h5'), 'check');
-  assert.equal(soundAfter('e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f7'), 'check');
+  assert.equal(soundAfter('e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f7'), 'captureCheck');
   assert.equal(soundAfter('f2f3', 'e7e5', 'g2g4', 'd8h4'), 'check');
 });
 

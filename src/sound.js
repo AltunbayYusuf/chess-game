@@ -1,18 +1,20 @@
 // Geluid van een schaakstuk op een houten tafel, met echte houtopnames (zie sounds/LICENSE.md).
 
 const PLACE_COUNT = 5;
-// Eerst de vijf opnames van een neergezet stuk, als laatste het schaakgeluid.
-const FILES = ['place-1', 'place-2', 'place-3', 'place-4', 'place-5', 'check']
+// Eerst de vijf opnames van een neergezet stuk, dan het schaakgeluid en de klik bij slaan.
+const FILES = ['place-1', 'place-2', 'place-3', 'place-4', 'place-5', 'check', 'capture']
   .map((name) => new URL(`../sounds/${name}.wav`, import.meta.url));
 
 // Elk geluid is een reeks tikken: wanneer (seconden), hoe hard en op welke snelheid.
 // Sneller klinkt hoger en lichter, trager klinkt lager en zwaarder.
 const SOUNDS = {
   move: [{ delay: 0, volume: 0.8, rate: 1 }],
-  capture: [{ delay: 0, volume: 0.45, rate: 1.35 }, { delay: 0.08, volume: 0.9, rate: 0.95 }],
+  // Slaan: een klik van hout op hout, daarna komt jouw stuk neer.
+  capture: [{ delay: 0, volume: 1.1, rate: 1, file: PLACE_COUNT + 1 }, { delay: 0.12, volume: 0.85, rate: 0.97 }],
   castle: [{ delay: 0, volume: 0.75, rate: 1 }, { delay: 0.16, volume: 0.7, rate: 1.06 }],
   // Eigen opname: het stuk komt neer, gevolgd door een klop op een houten plank.
   check: [{ delay: 0, volume: 1.3, rate: 1, file: PLACE_COUNT }],
+  captureCheck: [{ delay: 0, volume: 1.1, rate: 1, file: PLACE_COUNT + 1 }, { delay: 0.12, volume: 1.3, rate: 1, file: PLACE_COUNT }],
   end: [{ delay: 0, volume: 1, rate: 0.85 }],
 };
 
@@ -33,7 +35,7 @@ export function loadSounds() {
 
 export function soundFor(move, status) {
   if (status.reason === 'timeout') return 'end';
-  if (status.check) return 'check'; // ook bij schaakmat
+  if (status.check) return move.captured ? 'captureCheck' : 'check'; // ook bij schaakmat
   if (status.over) return 'end';
   if (move.captured) return 'capture';
   return move.castle ? 'castle' : 'move';
