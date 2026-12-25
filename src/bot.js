@@ -1,12 +1,21 @@
 // De bot: zoekt vooruit met alpha-beta en waardeert stellingen op materiaal en plaats.
-import { applyMove, colorOf, inCheck, insufficientMaterial, legalMoves, moveId, positionKey, pseudoMoves } from './engine.js';
+import { applyMove, colorOf, gameStatus, inCheck, insufficientMaterial, legalMoves, moveId, positionKey, pseudoMoves } from './engine.js';
+import { Game } from './game.js';
 
 // depth: hoeveel zetten vooruit. noise: hoeveel de bot zich mag vergissen (100 = één pion).
-// calm: rekent slagenreeksen eerst uit. time: maximale denktijd in milliseconden.
+// wild: kans op een willekeurige zet. calm: rekent slagenreeksen eerst uit.
+// time: maximale denktijd in milliseconden.
 export const LEVELS = {
-  easy: { name: 'Makkelijk', depth: 1, noise: 150, calm: false, time: 1000 },
-  medium: { name: 'Gemiddeld', depth: 2, noise: 40, calm: true, time: 1000 },
-  hard: { name: 'Moeilijk', depth: 8, noise: 0, calm: true, time: 1200 },
+  1: { name: 'Net begonnen', depth: 1, noise: 300, wild: 0.4, calm: false, time: 1000 },
+  2: { name: 'Beginner', depth: 1, noise: 220, wild: 0.15, calm: false, time: 1000 },
+  3: { name: 'Makkelijk', depth: 1, noise: 150, calm: false, time: 1000 },
+  4: { name: 'Hobbyspeler', depth: 1, noise: 190, wild: 0.12, calm: true, time: 1000 },
+  5: { name: 'Oplettend', depth: 2, noise: 110, calm: true, time: 1000 },
+  6: { name: 'Gemiddeld', depth: 2, noise: 40, calm: true, time: 1000 },
+  7: { name: 'Clubspeler', depth: 3, noise: 50, calm: true, time: 1200 },
+  8: { name: 'Sterk', depth: 3, noise: 0, calm: true, time: 1200 },
+  9: { name: 'Heel sterk', depth: 4, noise: 0, calm: true, time: 500 },
+  10: { name: 'Meester', depth: 8, noise: 0, calm: true, time: 2000 },
 };
 
 const VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
@@ -115,24 +124,16 @@ function createSearch(deadline, calm) {
 const shuffle = (list, random) => list
   .map((item) => [random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 
-// Kiest een zet, zoals 'e2e4'. positions: alle posities van de partij, de huidige als laatste.
-export function chooseMove(positions, levelName, { time = Infinity, random = Math.random } = {}) {
-  const level = LEVELS[levelName];
+// Waardeert elke zet, de beste vooraan. positions: alle posities van de partij, de huidige als laatste.
+function rank(positions, { depth: maxDepth, noise, calm, time }, random) {
   const pos = positions.at(-1);
   const seen = positions.map(positionKey);
-  const deadline = Date.now() + Math.min(level.time, time);
-  const search = createSearch(deadline, level.calm);
-  // Wat variatie in de opening, zodat niet elke partij gelijk begint.
-  const opening = positions.length <= 6;
-  const noise = level.noise || (opening ? 20 : 0);
-  const maxDepth = opening ? Math.min(level.depth, 3) : level.depth;
-
+  const search = createSearch(Date.now() + time, calm);
   let moves = ordered(pos, shuffle(legalMoves(pos), random)).map((move) => {
     const next = applyMove(pos, move);
     const key = positionKey(next);
-    return { move, next, repeats: seen.filter((k) => k === key).length >= 2 };
+    return { move, next, score: 0, repeats: seen.filter((k) => k === key).length >= 2 };
   });
-  if (!moves.length) return null;
 
   for (let depth = 1; depth <= maxDepth; depth++) {
     try {
@@ -145,11 +146,49 @@ export function chooseMove(positions, levelName, { time = Infinity, random = Mat
         return { ...entry, score };
       });
       moves = scored.sort((a, b) => b.score - a.score);
-      if (moves[0].score > MATE / 2) break; // gedwongen mat gevonden
+      if (moves[0]?.score > MATE / 2) break; // gedwongen mat gevonden
     } catch (error) {
       if (!(error instanceof OutOfTime)) throw error;
       break; // houd het resultaat van de vorige diepte
     }
   }
-  return moveId(moves[0].move);
+  return moves;
+}
+
+// Kiest een zet, zoals 'e2e4'.
+export function chooseMove(positions, levelName, { time = Infinity, random = Math.random } = {}) {
+  const level = LEVELS[levelName];
+  const legal = legalMoves(positions.at(-1));
+  if (!legal.length) return null;
+  if (level.wild && random() < level.wild) return moveId(legal[Math.floor(random() * legal.length)]);
+  // Wat variatie in de opening, zodat niet elke partij gelijk begint.
+  const opening = positions.length <= 6;
+  const [best] = rank(positions, {
+    ...level,
+    noise: level.noise || (opening ? 20 : 0),
+    depth: opening ? Math.min(level.depth, 3) : level.depth,
+    time: Math.min(level.time, time),
+  }, random);
+  return moveId(best.move);
+}
+
+// De waarde van de stelling voor wie aan zet is, met de beste zet erbij.
+export function analyse(positions, { time = 300 } = {}) {
+  const status = gameStatus(positions);
+  if (status.over) return { score: status.winner ? -MATE : 0, best: null };
+  const [best] = rank(positions, { depth: 8, noise: 0, calm: true, time }, Math.random);
+  return { score: best.score, best: moveId(best.move) };
+}
+
+// Neemt de bot remise aan? Ja als hij slechter staat, of als het laat in de partij gelijk is.
+export function acceptsDraw(positions) {
+  const score = -analyse(positions).score; // jij bent aan zet, dus omgekeerd voor de bot
+  return score <= -100 || (positions.length > 60 && score <= 30);
+}
+
+// Beantwoordt een vraag van de pagina, in de worker of op de pagina zelf.
+export function answer({ kind, moves, level, time }) {
+  const { positions } = new Game(moves);
+  if (kind === 'draw') return acceptsDraw(positions);
+  return kind === 'analyse' ? analyse(positions, { time }) : chooseMove(positions, level, { time });
 }

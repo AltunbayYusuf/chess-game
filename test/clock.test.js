@@ -36,7 +36,7 @@ test('tijd op: de ander wint en er kan niet meer gezet worden', () => {
   game.timeOut('b');
   assert.deepEqual([game.status.reason, game.status.winner], ['timeout', 'w']);
   assert.equal(game.play('e7e5'), false);
-  assert.equal(new Game(['e2e4'], 'b').status.reason, 'timeout');
+  assert.equal(new Game(['e2e4'], { reason: 'timeout', color: 'b' }).status.reason, 'timeout');
 });
 
 test('een kale koning kan niet op tijd winnen', () => {

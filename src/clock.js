@@ -1,7 +1,9 @@
 // Schaakklok voor twee spelers. Tijden zijn in milliseconden; `now` komt van buiten,
 // zodat een test de tijd zelf kan laten lopen.
 export class Clock {
-  constructor(minutes, remaining = null) {
+  // increment: tijd die je er na elke eigen zet bij krijgt.
+  constructor(minutes, remaining = null, increment = 0) {
+    this.increment = increment;
     const full = minutes * 60_000;
     this.remaining = { w: remaining?.w ?? full, b: remaining?.b ?? full };
     this.running = null; // 'w', 'b' of null als de klok stilstaat
@@ -16,6 +18,13 @@ export class Clock {
   stop(now) {
     if (this.running) this.remaining[this.running] = this.left(this.running, now);
     this.running = null;
+  }
+
+  // De zet is gedaan: extra tijd erbij en de klok staat stil tot de volgende start.
+  press(now) {
+    const color = this.running;
+    this.stop(now);
+    if (color) this.remaining[color] += this.increment;
   }
 
   start(color, now) {

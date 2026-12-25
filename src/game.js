@@ -2,21 +2,23 @@
 import { START_FEN, applyMove, canWin, gameStatus, legalMoves, moveId, opponent, parseFen, toSan } from './engine.js';
 
 export class Game {
-  constructor(moveIds = [], flagged = null, fen = START_FEN) {
+  constructor(moveIds = [], ending = null, fen = START_FEN) {
     this.positions = [parseFen(fen)];
     this.moves = [];
-    this.flagged = null; // kleur van wie de tijd op is
+    this.ending = null; // einde buiten het bord om: { reason, color }
     for (const id of moveIds) if (!this.play(id)) break;
-    this.flagged = flagged;
+    this.ending = ending;
   }
 
   get position() { return this.positions.at(-1); }
   get status() {
     const status = gameStatus(this.positions);
-    if (status.over || !this.flagged) return status;
-    const rival = opponent(this.flagged);
-    const winner = canWin(this.position.board, rival) ? rival : null;
-    return { ...status, over: true, reason: 'timeout', winner };
+    if (status.over || !this.ending) return status;
+    const { reason, color } = this.ending;
+    if (reason === 'agreed') return { ...status, over: true, reason, winner: null };
+    // Op tijd win je alleen als je nog mat kunt zetten; bij opgeven altijd.
+    const winner = reason === 'resign' || canWin(this.position.board, opponent(color)) ? opponent(color) : null;
+    return { ...status, over: true, reason, winner };
   }
 
   get lastMove() { return this.moves.at(-1) ?? null; }
@@ -38,10 +40,13 @@ export class Game {
     return true;
   }
 
-  timeOut(color) { this.flagged = color; }
+  timeOut(color) { this.#end('timeout', color); }
+  resign(color) { this.#end('resign', color); }
+  agreeDraw() { this.#end('agreed', null); }
+  #end(reason, color) { if (!this.status.over) this.ending = { reason, color }; }
 
   undo() {
-    if (!this.moves.length) return false;
+    if (!this.moves.length || this.ending) return false;
     this.moves.pop();
     this.positions.pop();
     return true;

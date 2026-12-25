@@ -26,10 +26,13 @@ h1 { margin: 0; font: 600 clamp(32px, 4vw, 42px)/1.05 Fraunces, Georgia, serif; 
 #menu h1 { font-size: clamp(40px, 7vw, 60px); }
 #menu p { margin: 16px 0 14px; font-size: 18px; color: var(--soft); }
 #resume { margin-top: 14px; padding: 0 22px; }
-#setup { margin-top: 16px; }
-#bot-setup { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; }
+#setup { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; margin-top: 16px; max-width: 640px; }
 fieldset { display: flex; justify-content: center; margin: 0 0 8px; padding: 0; border: 0; }
-#levels { display: flex; }
+#setup .row { flex-basis: 100%; align-items: center; }
+#setup .row div { display: flex; }
+#setup .row b { margin-right: 12px; }
+#levels span { width: 40px; padding: 0; justify-content: center; }
+#level-name { width: 100px; margin-left: 12px; color: var(--soft); font-size: 15px; text-align: left; }
 legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #setup label { cursor: pointer; }
 #setup input { position: absolute; opacity: 0; }
@@ -43,7 +46,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #modes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 600px, 135vh - 580px);
+  width: min(100%, 600px, 135vh - 620px);
   border-radius: 6px;
   overflow: hidden;
   box-shadow: 0 0 0 4px var(--gold), 0 18px 40px 6px #060f2999;
@@ -69,12 +72,11 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #modes button:hover .piece { transform: translateY(-6%) scale(1.1); }
 #modes button:focus-visible { outline: 4px solid var(--night); outline-offset: -6px; }
 
-#to-puzzles { display: flex; align-items: center; justify-content: center; gap: 14px; width: min(100%, 600px, 135vh - 580px); margin-top: 20px; padding: 8px 16px; box-shadow: 0 0 0 3px var(--gold); text-align: left; }
-#to-puzzles .piece { width: 48px; height: 48px; }
-#to-puzzles span { flex: none; }
-#to-puzzles strong { display: block; font: 600 22px/1.2 Fraunces, Georgia, serif; }
-#to-puzzles small { font-size: 15px; color: var(--soft); }
-#to-puzzles:hover { background: var(--panel-hover); }
+#extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(100%, 600px, 135vh - 620px); margin-top: 16px; }
+#extras button { padding: 9px 4px; box-shadow: inset 0 0 0 2px var(--gold); }
+#extras strong { display: block; font: 600 20px/1.2 Fraunces, Georgia, serif; }
+#extras small { font-size: 14px; color: var(--soft); }
+#extras button:hover { background: var(--panel-hover); }
 
 /* De levels vormen een schaakbord: gehaald is goud, op slot is gedimd. */
 #puzzles { max-width: 720px; margin: auto; padding: 32px 16px 40px; text-align: center; }
@@ -90,7 +92,24 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #levels-map button:focus-visible { outline: 3px solid var(--night); outline-offset: -6px; }
 #levels-map button:last-child { grid-column: 1 / -1; aspect-ratio: auto; height: 76px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 26px; }
 #levels-map .piece { width: 52px; height: 52px; }
-#puzzles-back { margin-top: 24px; padding: 0 24px; }
+#puzzles-back, #games-back { margin-top: 24px; padding: 0 24px; }
+
+#games { max-width: 720px; margin: auto; padding: 32px 16px 40px; text-align: center; }
+#stats { margin: 20px 0; color: var(--soft); font-size: 18px; }
+#stats table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 6px; overflow: hidden; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+#stats :is(th, td) { padding: 9px 12px; text-align: right; font-weight: 400; }
+#stats th:first-child { text-align: left; }
+#stats thead th { color: var(--soft); }
+#stats tfoot :is(th, td) { font-weight: 600; background: var(--panel-hover); }
+#games-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#games-list .empty { color: var(--soft); }
+#games-list button { display: grid; grid-template-columns: 8.5em 1fr auto; gap: 0 12px; width: 100%; padding: 10px 16px; border: 0; border-radius: 6px; background: var(--panel); color: var(--ink); font: 16px/1.4 Figtree, system-ui, sans-serif; text-align: left; cursor: pointer; }
+#games-list button:hover { background: var(--panel-hover); }
+#games-list strong { grid-row: span 2; align-self: center; font: 600 20px/1.2 Fraunces, Georgia, serif; }
+#games-list .win strong { color: var(--gold); }
+#games-list .loss strong { color: #ff9d8f; }
+#games-list small { grid-column: 2; font-size: 14px; color: var(--soft); }
+#games-list small:last-child { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 
 #game {
   min-height: 100vh;
@@ -101,8 +120,9 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   justify-content: center;
   padding: 16px max(16px, 3vw);
 }
-.player { display: flex; align-items: center; gap: 12px; height: 56px; }
+.player { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; height: 56px; }
 .player strong { font: 600 20px/1 Fraunces, Georgia, serif; white-space: nowrap; flex: none; }
+.player em { flex: none; color: var(--gold); font-style: normal; font-weight: 600; }
 .captured { flex: 1; display: flex; overflow: hidden; }
 .captured .piece { flex: 0 1 26px; width: 26px; height: 26px; margin-right: -6px; }
 .captured .piece.black { fill: #7ba4da; stroke: var(--night); }
@@ -112,6 +132,7 @@ time.low { background: #6f2530; color: #fff; }
 time.low.running { background: #d8402f; color: #fff; }
 
 #board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   aspect-ratio: 1;
@@ -137,6 +158,8 @@ time.low.running { background: #d8402f; color: #fff; }
 .light.last { background: #fbe08c; }
 .dark.last { background: #dfb443; }
 .square.selected { background: var(--gold); }
+.light.premove { background: #f0a58c; }
+.dark.premove { background: #cf7457; }
 .square.hint { background: #7fdcc0; }
 .square.check { background: #e2492f; }
 .square:focus-visible { outline: 3px solid #0a1a42; outline-offset: -3px; z-index: 1; }
@@ -147,6 +170,8 @@ time.low.running { background: #d8402f; color: #fff; }
 .rank, .file { position: absolute; font-size: 13px; line-height: 1; font-weight: 600; }
 .rank { top: 4px; left: 4px; }
 .file { right: 4px; bottom: 4px; }
+
+#arrows { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; opacity: .85; pointer-events: none; }
 
 .piece { display: block; width: 100%; height: 100%; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .square .piece { position: absolute; inset: 4%; width: 92%; height: 92%; filter: drop-shadow(0 2px 1px #060f2955); }
@@ -192,8 +217,22 @@ header p { margin: 8px 0 0; color: var(--soft); min-height: 3em; }
 #moves li { display: grid; grid-template-columns: 2.5em 1fr 1fr; padding: 3px 0; font-variant-numeric: tabular-nums; }
 #moves li.empty { display: block; color: var(--soft); }
 #moves span { color: var(--soft); }
-nav { display: grid; gap: 8px; }
-nav button, #resume, #to-puzzles, #puzzles-back, #choices button {
+#moves button { display: flex; align-items: baseline; gap: 5px; margin: 0 4px 0 -8px; padding: 1px 8px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: 600 16px/1.5 Figtree, system-ui, sans-serif; cursor: pointer; }
+#moves button:hover { background: var(--panel-hover); }
+#moves button[aria-current] { background: var(--light); color: var(--night); }
+#moves i { font-style: normal; }
+#moves .inaccuracy:not([aria-current]) { color: var(--gold); }
+#moves .mistake:not([aria-current]) { color: #ffab66; }
+#moves .blunder:not([aria-current]) { color: #ff9d8f; }
+/* Wie er beter staat: het lichte deel is de winstkans van wit. */
+#advantage { position: relative; flex: none; height: 28px; border-radius: 6px; background: linear-gradient(90deg, var(--light) var(--white, 50%), #071233 0); box-shadow: 0 0 0 2px var(--gold); }
+#advantage span { position: absolute; inset: 0; display: grid; place-items: center; }
+#advantage span:not(:empty)::before { content: ''; position: absolute; width: 58px; height: 22px; border-radius: 4px; background: var(--panel); z-index: -1; }
+#advantage { z-index: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; }
+nav button { flex: 1 1 calc(50% - 4px); padding: 4px 8px; }
+nav #next, nav #review, nav #mistake, nav #to-menu { flex-basis: 100%; }
+nav button, #resume, #extras button, #puzzles-back, #games-back, #question button, #choices button {
   min-height: 44px;
   border: 0;
   border-radius: 6px;
@@ -204,13 +243,16 @@ nav button, #resume, #to-puzzles, #puzzles-back, #choices button {
 }
 nav button:hover:not(:disabled) { background: var(--panel-hover); }
 nav button:disabled { opacity: .5; cursor: default; }
-nav #to-menu, nav #next, #resume, #puzzles-back { background: var(--gold); color: var(--night); }
-nav #next:not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
-nav #to-menu:hover, nav #next:hover, #resume:hover, #puzzles-back:hover { background: #ffe58a; }
-nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #to-puzzles:focus-visible, #puzzles-back:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+nav #to-menu, nav #next, nav #review, #resume, #puzzles-back, #games-back, #question #yes { background: var(--gold); color: var(--night); }
+nav :is(#next, #review):not([hidden]) ~ #to-menu { background: var(--panel); color: var(--ink); }
+nav #to-menu:hover, nav #next:hover, nav #review:hover, #resume:hover, #puzzles-back:hover, #games-back:hover, #question #yes:hover { background: #ffe58a; }
+nav button:focus-visible, #moves:focus-visible, #resume:focus-visible, #extras button:focus-visible, #puzzles-back:focus-visible, #games-back:focus-visible, #games-list button:focus-visible, #moves button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 dialog { border: 0; border-radius: 10px; padding: 20px; background: var(--light); color: var(--black-piece); }
 dialog::backdrop { background: #060f29b3; }
+#question button { padding: 0 18px; }
+#question { max-width: 420px; }
+#question button:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
 dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
 #choices { display: flex; gap: 8px; }
 #choices button { width: 64px; height: 64px; padding: 4px; background: var(--dark); }
@@ -220,12 +262,20 @@ dialog h2 { margin: 0 0 12px; font: 600 24px/1.1 Fraunces, Georgia, serif; }
   #game { grid-template-columns: minmax(0, min(100vh - 150px, 640px)); align-content: start; gap: 14px; padding: 8px 16px 28px; }
   aside { padding-block: 0; }
   header p { min-height: 0; }
+  #games-list button { grid-template-columns: 7em 1fr; }
+  #games-list small:last-child { grid-column: 2; grid-row: auto; }
 }
 @media (max-width: 560px) {
   #levels-map { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   #levels-map button:nth-child(odd).locked { background: var(--light); color: var(--night); }
   #levels-map button:nth-child(even).locked { background: var(--dark); color: #fff; }
-  #to-puzzles { width: min(100%, 340px, 66vh - 40px); }
+  #extras { width: 100%; max-width: 380px; gap: 8px; }
+  #extras strong { font-size: 18px; }
+  #setup .row { flex-wrap: wrap; }
+  #setup .row b { margin: 0 8px 2px 0; }
+  #setup .row div { flex-basis: 100%; justify-content: center; order: 1; }
+  #level-name { width: auto; margin: 0 0 2px; }
+  #setup #levels span { width: 34px; padding: 0; }
   #setup span { padding: 0 13px; font-size: 15px; }
   /* Twee kolommen: opnieuw kleuren, zodat het een schaakbord blijft. */
   #modes { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 340px, 66vh - 40px); }

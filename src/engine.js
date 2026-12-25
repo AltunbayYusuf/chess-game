@@ -175,6 +175,35 @@ export function legalMoves(pos) {
   return pseudoMoves(pos).filter((m) => !inCheck(applyMove(pos, m), pos.turn));
 }
 
+// Velden waar een stuk volgende beurt misschien heen kan, voor een zet die je alvast klaarzet.
+// Andere stukken tellen niet mee, want die kunnen nog weg zijn of juist komen te staan.
+export function premoveTargets(pos, from) {
+  const piece = pos.board[from];
+  const type = piece.toLowerCase();
+  const white = colorOf(piece) === 'w';
+  const targets = [];
+  for (let to = 0; to < 64; to++) {
+    const dr = row(to) - row(from);
+    const dc = col(to) - col(from);
+    const [y, x] = [Math.abs(dr), Math.abs(dc)];
+    if (!y && !x) continue;
+    const straight = !y || !x;
+    const diagonal = y === x;
+    const steps = white ? -dr : dr;
+    const [short, long] = white ? 'KQ' : 'kq';
+    const fits = {
+      p: (steps === 1 && x <= 1) || (steps === 2 && !x && row(from) === (white ? 6 : 1)),
+      n: y * x === 2,
+      b: diagonal,
+      r: straight,
+      q: straight || diagonal,
+      k: (y <= 1 && x <= 1) || (!y && ((dc === 2 && pos.castling.includes(short)) || (dc === -2 && pos.castling.includes(long)))),
+    };
+    if (fits[type]) targets.push(to);
+  }
+  return targets;
+}
+
 // Sleutel om herhaling van een stelling te herkennen. En passant telt alleen mee
 // als die slag echt gespeeld kan worden.
 export function positionKey(pos) {
